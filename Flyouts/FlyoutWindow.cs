@@ -406,6 +406,30 @@ public abstract partial class FlyoutWindow : Window
         };
     }
 
+    /// <summary>Let the mouse wheel move a slider, using the user's wheel settings (direction and step) at the time it moves.</summary>
+    private protected static void EnableWheel(Slider slider, Func<ShellSettings> readSettings)
+    {
+        slider.PointerWheelChanged += (_, e) =>
+        {
+            int delta = e.GetCurrentPoint(slider).Properties.MouseWheelDelta;
+            if (delta == 0)
+            {
+                return;
+            }
+
+            ShellSettings settings = readSettings();
+            int step = Math.Clamp(settings.WheelScrollStep, ShellSettings.MinWheelScrollStep, ShellSettings.MaxWheelScrollStep);
+            double move = Math.Sign(delta) * step;
+            if (settings.WheelScrollReversed)
+            {
+                move = -move;
+            }
+
+            slider.Value = Math.Clamp(slider.Value + move, slider.Minimum, slider.Maximum);
+            e.Handled = true;
+        };
+    }
+
     private void OnRootPreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         try

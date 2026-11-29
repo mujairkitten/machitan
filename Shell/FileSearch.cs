@@ -18,6 +18,16 @@ internal static class FileSearch
 
     internal static List<string> Find(string query, int maxResults, CancellationToken cancel)
     {
+        return Find(query, maxResults, cancel, out _);
+    }
+
+    /// <summary>
+    /// As <see cref="Find(string, int, CancellationToken)"/>, also saying through
+    /// <paramref name="timedOut"/> whether the search stopped early at its time limit.
+    /// </summary>
+    internal static List<string> Find(string query, int maxResults, CancellationToken cancel, out bool timedOut)
+    {
+        timedOut = false;
         var results = new List<string>(maxResults);
         if (query.Length < 2)
         {
@@ -40,8 +50,14 @@ internal static class FileSearch
             {
                 foreach (string file in Directory.EnumerateFiles(root, "*", options))
                 {
-                    if (cancel.IsCancellationRequested || timer.Elapsed > TimeLimit)
+                    if (cancel.IsCancellationRequested)
                     {
+                        return results;
+                    }
+
+                    if (timer.Elapsed > TimeLimit)
+                    {
+                        timedOut = true;
                         return results;
                     }
 

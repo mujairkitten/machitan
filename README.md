@@ -24,8 +24,8 @@ Download the latest release from the [releases page](https://github.com/mujairki
 
 | Installer | Size | What it brings |
 | --- | --- | --- |
-| `Machitan-Setup-v.x.y-Full.exe` | ~47 MB | Full package, including .NET 10 runtime |
-| `Machitan-Setup-v.x.y-Trimmed.exe` | ~22 MB | Without .NET 10 runtime. This runtime is mandatory to ensure the Machitan's running perfectly. <!-- Symboli Rudolf approved this pun --> If not installed, you will redirected to runtime's download website. |
+| `Machitan-Setup-v.x.y-x64-Full.exe` | ~47 MB | Full package, including .NET 10 runtime |
+| `Machitan-Setup-v.x.y-x64-Trimmed.exe` | ~22 MB | Without .NET 10 runtime. This runtime is mandatory to ensure the Machitan's running perfectly. <!-- Symboli Rudolf approved this pun --> If not installed, you will redirected to runtime's download website. |
 
 Both install for all users in `C:\Program Files\Machitan`, ask for administrator rights once, add Machitan to the Start menu, close a running Machitan cleanly first, and can start it at the end.
 
@@ -51,7 +51,7 @@ Machitan has its own Start menu. Search covers apps with `apps:` and files with 
 
 Dynaland is a small pill at the top or bottom centre, opposite the bar by default. It comes in a notch or island shape. It grows only for live things: music in the colour of its cover, a volume change, camera or microphone use with green and orange dots.
 
-Point at it to open it. The player comes first while music plays. With synced lyrics on (Settings, Dynaland; off by default), the line being sung shows in the pill, and large in the player with the next line below (and in the Now playing widget), from LRCLIB (lrclib.net), which gets each song's title, artist and length; with WACUP and other Winamp-style players, a .lrc file next to the song is used when LRCLIB has none. The general page shows who uses the camera and microphone, as Windows' audio sessions and camera monitor report it, the apps' tray icons, received straight from the apps, with clicks, double-clicks and their menus, and a button for Windows' notification centre.
+Point at it to open it. The player comes first while music plays. With synced lyrics on (Settings, Dynaland; off by default), the line being sung shows in the pill, and large in the player with the next line below (and in the Now playing widget), from LRCLIB (lrclib.net), which gets each song's title, artist and length; with WACUP and other Winamp-style players, a .lrc file next to the song is used when LRCLIB has none. Sources on the exclusion list (Settings, Dynaland; reddit to start with) are never looked up at all. The general page shows who uses the camera and microphone, as Windows' audio sessions and camera monitor report it, the apps' tray icons, received straight from the apps, with clicks, double-clicks and their menus, and a button for Dynaland's notification list.
 
 Drag files, folders, links or text onto Dynaland, or use the shelf's Paste button, to park them on its shelf. Click a file or link to open it, click a note to copy it, or drag any of them out again. For files only where they are is kept; links and text are kept as they are, on this PC.
 
@@ -61,11 +61,11 @@ The strip kept at the free edge can have a colour cover, like a menu bar.
 
 An info line and a status ring sit in the corners, side by side when they share one, beside the bar on its edge. Both stay clear of maximised windows.
 
-The info line shows date, time and weather from Open-Meteo, for Windows' location or a place you choose. A click opens Windows' notification centre. The status ring shows the battery rim, Wi-Fi and volume dots, in colours that follow the wallpaper. A click opens Windows' quick settings.
+The info line shows date, time and weather from Open-Meteo, for Windows' location or a place you choose. A click opens Machitan's calendar. The status ring shows the battery rim, Wi-Fi and volume dots, in colours that follow the wallpaper. A click opens Windows' quick settings.
 
 ### Widgets
 
-A sidebar at the right or left edge of the screen holds the widgets you add: a clock, a clock with a month calendar, the weather (from the same Open-Meteo reading as the info line), what is playing with its controls, and text notes that save as you type. Choose Customize in a widget's menu for its look: an analog clock, time only, centred, larger, Fahrenheit, and more. It slides in when you rest the pointer at the edge, or stays docked so maximised windows stop beside it (Settings, Widgets); docked, it is as tall as the screen or leaves the corners to the indicators. Each widget can also move to the desktop, anywhere you drag it, behind your windows; when the desktop is shown (Win+D), they show on it. Drag a desktop widget's edges or corners to resize it, or a sidebar widget's bottom edge to make it taller or shorter. Drag a widget by its name row to rearrange: onto another sidebar widget to swap them, out of the sidebar to put it on the desktop, or onto the sidebar to bring it back. A sidebar 560 DIP wide or more shows its widgets two side by side. The sidebar is off by default, and no widget is there until you add one.
+A sidebar at the right or left edge of the screen holds the widgets you add: a clock, a clock with a month calendar, the weather (from the same Open-Meteo reading as the info line), text notes that save as you type, a focus timer (work and break, Pomodoro; its own lengths, and a chime when a phase ends), the system's CPU, memory and disk use, a photo gallery from a folder you pick, or from pictures you choose, RSS news from feeds you add, and a to-do list. Choose Customize in a widget's menu for its look: an analog clock, time only, centred, larger, Fahrenheit, and more. It slides in when you rest the pointer at the edge, or stays docked so maximised windows stop beside it (Settings, Widgets); docked, it is as tall as the screen or leaves the corners to the indicators. Its header has a full-screen button (Escape leaves it), and Win+W opens or closes it. Each widget can also move to the desktop, anywhere you drag it, behind your windows; when the desktop is shown (Win+D), they show on it. Drag a desktop widget's edges or corners to resize it, or a sidebar widget's bottom edge to make it taller or shorter. Drag a widget by its name row to rearrange: onto another sidebar widget to swap them, out of the sidebar to put it on the desktop, or onto the sidebar to bring it back. A sidebar 560 DIP wide or more shows its widgets two side by side. The sidebar is off by default, and no widget is there until you add one.
 
 ### Shortcuts
 
@@ -108,7 +108,7 @@ Add a row for each machine the release is tried on. One row per machine, with th
 
 - Acrylic can render as solid dark on some PCs. The cause is in Windows or the graphics driver on those machines. Windows Terminal's acrylic is black on the same PC. The bar still works. `Machitan.exe --proof` opens a test window for this.
 - The bar runs on the primary display. Per-monitor bars are not done yet.
-- There is no notification list. Win+N opens the calendar, and the button in Dynaland opens Windows' notification centre.
+- Dynaland has a notification list, but a click opens the app, not the specific chat. Win+N opens the calendar.
 
 ## Build from source
 

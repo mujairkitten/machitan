@@ -27,6 +27,10 @@ namespace Machitan.Flyouts;
 /// app's name, the window's title and a close button. A click on a preview brings that
 /// window back (restored if minimised). Pinned apps that are not running get none.
 ///
+/// A window whose app is playing sound gets a volume row under its picture: a speaker,
+/// a horizontal slider and the level, like KDE Plasma's thumbnail volume (Shell/AppAudio.cs
+/// finds the app's audio session by its process).
+///
 /// It never takes the keyboard from the app in use. It opens about 0.4 s after the pointer
 /// rests on a button, follows the pointer from button to button at once, stays while the
 /// pointer is over it, and goes about 0.3 s after the pointer leaves both.
@@ -64,6 +68,10 @@ public sealed partial class PreviewWindow : FlyoutWindow
     private const double CardPadDip = 8;
     private const double HeaderHeightDip = 36;
     private const double PictureGapDip = 6;
+    private const double VolumeRowHeightDip = 32;
+    private const double VolumeGapDip = 4;
+    private const int VolumeGlyph = 0xE767;
+    private const int MutedGlyph = 0xE74F;
     private const double CardSpacingDip = 8;
     private const double CardRadius = Radii.Large;
     private const double ScreenMarginDip = 8;
@@ -545,8 +553,22 @@ public sealed partial class PreviewWindow : FlyoutWindow
         }
 
         bool more = shown < count;
+
+        // A volume row under the picture, for windows whose app is playing sound: when
+        // any shown window has one, every card is taller by that row, so the strip stays even.
+        bool anyVolume = false;
+        for (int i = 0; i < shown; i++)
+        {
+            if (AppAudio.TryGetVolume(windows[i].ProcessId, out _, out _))
+            {
+                anyVolume = true;
+                break;
+            }
+        }
+
         double pictureHeight = Math.Round((cardWidth - (2 * CardPadDip)) * PictureAspect);
-        double cardHeight = (2 * CardPadDip) + HeaderHeightDip + PictureGapDip + pictureHeight;
+        double cardHeight = (2 * CardPadDip) + HeaderHeightDip + PictureGapDip + pictureHeight
+            + (anyVolume ? VolumeGapDip + VolumeRowHeightDip : 0);
         int iconPixels = IconService.PickSize((int)Math.Ceiling(16 * scale));
         ImageSource? icon = Host.Icons.GetIcon(item, iconPixels);
 
@@ -811,7 +833,10 @@ public sealed partial class PreviewWindow : FlyoutWindow
         return false;
     }
 
-    /// <summary>One window's card: header (icon, app name, title, close) over the picture area.</summary>
+    /// <summary>
+    /// One window's card: header (icon, app name, title, close) over the picture area,
+    /// with a volume row under the picture when the window's app is playing sound.
+    /// </summary>
     private sealed class Card
     {
         private readonly PreviewWindow _owner;
@@ -819,6 +844,13 @@ public sealed partial class PreviewWindow : FlyoutWindow
         private readonly Image _icon;
         private readonly TextBlock _app;
         private readonly Button _close;
+        private readonly Grid _volumeRow;
+        private readonly Slider _volumeSlider;
+        private readonly TextBlock _volumeValue;
+        private readonly FontIcon _volumeIcon;
+        private uint _processId;
+        private bool _updating;
+        private bool _muted;
 
         internal Card(PreviewWindow owner)
         {
@@ -889,9 +921,93 @@ public sealed partial class PreviewWindow : FlyoutWindow
             var body = new Grid { Padding = new Thickness(CardPadDip) };
             body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             body.Children.Add(header);
             Grid.SetRow(Area, 1);
             body.Children.Add(Area);
+
+            // Per-app volume, under the picture: a speaker, a horizontal slider and the
+            // level. Shown only for windows whose app is playing sound.
+            _volumeValue = new TextBlock
+            {
+                FontSize = 12,
+                Width = 36,
+                TextAlignment = TextAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            _volumeSlider = new Slider
+            {
+                Minimum = 0,
+                Maximum = 100,
+                StepFrequency = 1,
+                SmallChange = 1,
+                LargeChange = 10,
+                IsThumbToolTipEnabled = false,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetName(_volumeSlider, Strings.QsVolume);
+            ToolTipService.SetToolTip(_volumeSlider, Strings.QsVolume);
+            _volumeSlider.ValueChanged += (_, e) =>
+            {
+                if (_updating || _processId == 0)
+                {
+                    return;
+                }
+
+                AppAudio.SetVolume(_processId, (float)(e.NewValue / 100.0));
+                _volumeValue.Text = ((int)Math.Round(e.NewValue)).ToString(CultureInfo.InvariantCulture) + "%";
+                if (_muted)
+                {
+                    // Dragging the slider unmutes, as SetVolume clears the mute.
+                    _muted = false;
+                    ShowMute();
+                }
+            };
+            EnableWheel(_volumeSlider, () => _owner.Host.Settings.Current);
+
+            _volumeRow = new Grid
+            {
+                Height = VolumeRowHeightDip,
+                Margin = new Thickness(0, VolumeGapDip, 0, 0),
+                ColumnSpacing = 8,
+                Visibility = Visibility.Collapsed,
+            };
+            _volumeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _volumeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            _volumeRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _volumeIcon = MakeGlyph(VolumeGlyph, 14);
+            _volumeIcon.VerticalAlignment = VerticalAlignment.Center;
+            var mute = new Button
+            {
+                Content = _volumeIcon,
+                Width = 28,
+                Height = 28,
+                Padding = new Thickness(0),
+                Background = new SolidColorBrush(Colors.Transparent),
+                BorderThickness = new Thickness(0),
+                CornerRadius = new CornerRadius(Radii.Small),
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+            AutomationProperties.SetName(mute, Strings.QsMute);
+            ToolTipService.SetToolTip(mute, Strings.QsMute);
+            mute.Click += (_, _) =>
+            {
+                if (_processId == 0)
+                {
+                    return;
+                }
+
+                _muted = !_muted;
+                AppAudio.SetMute(_processId, _muted);
+                ShowMute();
+            };
+            _volumeRow.Children.Add(mute);
+            Grid.SetColumn(_volumeSlider, 1);
+            _volumeRow.Children.Add(_volumeSlider);
+            Grid.SetColumn(_volumeValue, 2);
+            _volumeRow.Children.Add(_volumeValue);
+            Grid.SetRow(_volumeRow, 2);
+            body.Children.Add(_volumeRow);
 
             // A light wash on hover, under the content.
             _surface = new Grid { Background = new SolidColorBrush(Colors.Transparent) };
@@ -939,11 +1055,35 @@ public sealed partial class PreviewWindow : FlyoutWindow
             Box.Height = height;
             _surface.Background = new SolidColorBrush(Colors.Transparent);
             AutomationProperties.SetName(_surface, appName + ", " + window.Title);
+
+            _processId = window.ProcessId;
+            if (AppAudio.TryGetVolume(window.ProcessId, out float level, out bool muted))
+            {
+                _updating = true;
+                _volumeSlider.Value = Math.Round(level * 100);
+                _updating = false;
+                _volumeValue.Text = ((int)Math.Round(level * 100)).ToString(CultureInfo.InvariantCulture) + "%";
+                _muted = muted;
+                ShowMute();
+                _volumeRow.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                _volumeRow.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>The speaker shows muted or not, and the slider dims when muted.</summary>
+        private void ShowMute()
+        {
+            _volumeIcon.Glyph = ((char)(_muted ? MutedGlyph : VolumeGlyph)).ToString();
+            _volumeSlider.Opacity = _muted ? 0.5 : 1.0;
         }
 
         private void OnTapped(object sender, TappedRoutedEventArgs e)
         {
-            if (Window == 0 || IsWithin(e.OriginalSource, _close))
+            // A tap on the volume row moves the slider, it does not switch to the window.
+            if (Window == 0 || IsWithin(e.OriginalSource, _close) || IsWithin(e.OriginalSource, _volumeRow))
             {
                 return;
             }

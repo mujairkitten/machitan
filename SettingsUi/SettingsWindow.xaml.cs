@@ -17,6 +17,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using Windows.Graphics;
 using VirtualKey = Windows.System.VirtualKey;
 
@@ -68,12 +69,54 @@ public sealed partial class SettingsWindow : Window
 
         _host.Settings.Changed += OnSettingsChanged;
         _host.Updates.Changed += OnUpdatesChanged;
+        Languages.Changed += OnLanguageChanged;
+        _host.Accent.Changed += OnAccentChanged;
         Closed += (_, _) =>
         {
             FlushSlider();
             _host.Settings.Changed -= OnSettingsChanged;
             _host.Updates.Changed -= OnUpdatesChanged;
+            Languages.Changed -= OnLanguageChanged;
+            _host.Accent.Changed -= OnAccentChanged;
         };
+    }
+
+    /// <summary>The language changed while the window is open: every label is read again, in place.</summary>
+    private void OnLanguageChanged()
+    {
+        if (_refreshing)
+        {
+            return;
+        }
+
+        Title = Strings.SetWindowTitle;
+        AppTitleText.Text = Strings.SetWindowTitle;
+        BuildNavItems();
+        Nav.AutoSuggestBox = BuildSearchBox();
+
+        _selecting = true;
+        try
+        {
+            foreach (object item in Nav.MenuItems)
+            {
+                if (item is NavigationViewItem { Tag: string tag } && tag == _page)
+                {
+                    Nav.SelectedItem = item;
+                }
+            }
+        }
+        finally
+        {
+            _selecting = false;
+        }
+
+        ShowPage(_page);
+    }
+
+    /// <summary>The accent colour changed: the card pickers' selected borders follow it.</summary>
+    private void OnAccentChanged()
+    {
+        OnSettingsChanged();
     }
 
     /// <summary>Called when the window is opened again while it already exists.</summary>
@@ -93,8 +136,10 @@ public sealed partial class SettingsWindow : Window
     private bool _selecting;
 
     /// <summary>The sidebar items and its search box; the first page shows.</summary>
-    private void BuildNavigation()
+    /// <summary>The sidebar items, in the current language (rebuilt when the language changes).</summary>
+    private void BuildNavItems()
     {
+        Nav.MenuItems.Clear();
         foreach (SettingsPage page in SettingsPages.All())
         {
             Nav.MenuItems.Add(new NavigationViewItem
@@ -104,6 +149,11 @@ public sealed partial class SettingsWindow : Window
                 Icon = new FontIcon { Glyph = ((char)page.Glyph).ToString(), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets") },
             });
         }
+    }
+
+    private void BuildNavigation()
+    {
+        BuildNavItems();
 
         Nav.AutoSuggestBox = BuildSearchBox();
 
@@ -291,22 +341,21 @@ public sealed partial class SettingsWindow : Window
         AddCard(
             ComboRow(
                 Strings.SetLanguage,
-                Strings.SetLanguageNote,
+                string.Empty,
                 languages.ToArray(),
                 s => Languages.IndexOf(s.Language),
-                (s, i) => s.Language = Languages.CodeAt(i)),
-            ComboRow(
+                (s, i) => s.Language = Languages.CodeAt(i)));
+
+        AddSection(Strings.SetAppearance);
+        AddCard(
+            CardPickerRow(
                 Strings.SetTheme,
                 string.Empty,
                 new[] { Strings.SetDark, Strings.SetLight, Strings.SetSystem },
+                CardPreview.Theme,
                 s => (int)s.Theme,
                 (s, i) => s.Theme = (ThemeMode)i),
-            ComboRow(
-                Strings.SetAccentColour,
-                string.Empty,
-                new[] { Strings.SetAccentFromWallpaper, Strings.SetAccentFromWindows },
-                s => (int)s.AccentSource,
-                (s, i) => s.AccentSource = (AccentSource)i),
+            AccentRow(),
             ToggleRow(
                 Strings.SetAcrylic,
                 string.Empty,
@@ -323,12 +372,91 @@ public sealed partial class SettingsWindow : Window
                 v => ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) + "%"),
             ToggleRow(
                 Strings.SetTurnOffAnimations,
-                Strings.SetTurnOffAnimationsNote,
+                string.Empty,
                 s => s.TurnOffAnimations,
                 (s, on) => s.TurnOffAnimations = on));
 
         AddSection(Strings.SetStartup);
         AddCard(RunAtStartupRow());
+    }
+
+    /// <summary>
+    /// Accent colour: Automatic follows the accent colour Windows is using now; Custom is a
+    /// colour the user picks, shown in the picker below the dropdown.
+    /// </summary>
+    private Grid AccentRow()
+    {
+        var combo = new ComboBox { MinWidth = 160 };
+        combo.Items.Add(Strings.SetAccentAutomatic);
+        combo.Items.Add(Strings.SetAccentCustom);
+        AutomationProperties.SetName(combo, Strings.SetAccentColour);
+
+        var picker = new ColorPicker
+        {
+            ColorSpectrumShape = ColorSpectrumShape.Box,
+            IsAlphaEnabled = false,
+            IsColorSliderVisible = true,
+            IsColorChannelTextInputVisible = false,
+            IsHexInputVisible = true,
+            Orientation = Orientation.Horizontal,
+            MinWidth = 260,
+        };
+        AutomationProperties.SetName(picker, Strings.SetAccentCustomColor);
+
+        bool settingPicker = false;
+
+        void Refresh()
+        {
+            ShellSettings settings = _host.Settings.Current;
+            combo.SelectedIndex = settings.AccentSource == AccentSource.Custom ? 1 : 0;
+            picker.Visibility = settings.AccentSource == AccentSource.Custom ? Visibility.Visible : Visibility.Collapsed;
+            settingPicker = true;
+            try
+            {
+                picker.Color = AccentService.TryParseHex(settings.AccentCustomColor, out Windows.UI.Color custom)
+                    ? custom
+                    : _host.Accent.Current;
+            }
+            finally
+            {
+                settingPicker = false;
+            }
+        }
+
+        Refresh();
+        _refreshers.Add(Refresh);
+
+        combo.SelectionChanged += (_, _) =>
+        {
+            if (!_refreshing && combo.SelectedIndex >= 0)
+            {
+                int index = combo.SelectedIndex;
+                _host.Settings.Update(s => s.AccentSource = index == 1 ? AccentSource.Custom : AccentSource.Automatic);
+            }
+        };
+
+        picker.ColorChanged += (_, _) =>
+        {
+            if (_refreshing || settingPicker)
+            {
+                return;
+            }
+
+            // A slider still settling is applied first, so its change is not lost.
+            FlushSlider();
+            Windows.UI.Color colour = picker.Color;
+            string hex = "#" + colour.R.ToString("X2", CultureInfo.InvariantCulture)
+                + colour.G.ToString("X2", CultureInfo.InvariantCulture)
+                + colour.B.ToString("X2", CultureInfo.InvariantCulture);
+            _pendingSliderChange = s => s.AccentCustomColor = hex;
+            _sliderTimer.Stop();
+            _sliderTimer.Start();
+        };
+
+        var control = new StackPanel { Spacing = 8 };
+        control.Children.Add(combo);
+        control.Children.Add(picker);
+        return Row(Strings.SetAccentColour, Strings.SetAccentNote, control);
     }
 
     private void BuildTaskbarPage()
@@ -356,10 +484,11 @@ public sealed partial class SettingsWindow : Window
 
         AddSection(Strings.SetLayout);
         AddCard(
-            ComboRow(
+            CardPickerRow(
                 Strings.SetMode,
-                Strings.SetModeNote,
-                new[] { Strings.SetModeSegmented, Strings.SetModeJoined, Strings.SetModeClassic, Strings.SetModeCompact },
+                string.Empty,
+                new[] { Strings.SetModeSegmented, Strings.SetModeJoined, Strings.SetModeClassic },
+                CardPreview.Mode,
                 s => (int)s.TaskbarMode,
                 (s, i) => s.TaskbarMode = (TaskbarMode)i),
             ComboRow(
@@ -440,6 +569,23 @@ public sealed partial class SettingsWindow : Window
                 string.Empty,
                 s => s.CalendarShowSeconds,
                 (s, on) => s.CalendarShowSeconds = on));
+
+        AddSection(Strings.SetWheel);
+        AddCard(
+            ToggleRow(
+                Strings.SetWheelReverse,
+                Strings.SetWheelReverseNote,
+                s => s.WheelScrollReversed,
+                (s, on) => s.WheelScrollReversed = on),
+            SliderRow(
+                Strings.SetWheelStep,
+                Strings.SetWheelStepNote,
+                ShellSettings.MinWheelScrollStep,
+                ShellSettings.MaxWheelScrollStep,
+                1,
+                s => s.WheelScrollStep,
+                (s, v) => s.WheelScrollStep = (int)Math.Round(v),
+                v => ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture)));
     }
 
     private void BuildStartPage()
@@ -556,7 +702,11 @@ public sealed partial class SettingsWindow : Window
             catch (Exception ex)
             {
                 ShowNoPreview();
-                Log.Warn("Settings: the Start button picture could not be previewed (" + path + ").", ex);
+                string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string loggedPath = profile.Length > 0 && path.StartsWith(profile, StringComparison.OrdinalIgnoreCase)
+                    ? "~" + path[profile.Length..]
+                    : path;
+                Log.Warn("Settings: the Start button picture could not be previewed (" + loggedPath + ").", ex);
             }
         }
 
@@ -1004,7 +1154,7 @@ public sealed partial class SettingsWindow : Window
     {
         AddSection(Strings.SetSidebar);
         AddCard(
-            ToggleRow(Strings.SetSidebar, Strings.SetSidebarNote, s => s.SidebarOn, (s, on) => s.SidebarOn = on),
+            ToggleRow(Strings.SetSidebar, string.Empty, s => s.SidebarOn, (s, on) => s.SidebarOn = on),
             EnabledWhen(
                 ComboRow(
                     Strings.SetSidebarSide,
@@ -1056,24 +1206,30 @@ public sealed partial class SettingsWindow : Window
                 Strings.SetPageDynaland,
                 string.Empty,
                 s => s.EnableDynaland,
-                (s, on) => s.EnableDynaland = on),
-            ComboRow(
+                (s, on) => s.EnableDynaland = on));
+
+        AddSection(Strings.SetAppearance);
+        AddCard(
+            CardPickerRow(
                 Strings.SetPosition,
                 string.Empty,
                 new[] { Strings.SetOppositeBar, Strings.SetTop, Strings.SetBottom },
+                CardPreview.DynalandPosition,
                 s => (int)s.DynalandPosition,
                 (s, i) => s.DynalandPosition = (DynalandPosition)i),
-            ComboRow(
+            CardPickerRow(
                 Strings.SetShape,
                 string.Empty,
                 new[] { Strings.SetNotch, Strings.SetIsland },
+                CardPreview.DynalandShape,
                 s => (int)s.DynalandStyle,
                 (s, i) => s.DynalandStyle = (DynalandStyle)i),
             EnabledWhen(
-                ComboRow(
+                CardPickerRow(
                     Strings.SetNotchShape,
-                    Strings.SetNotchShapeNote,
+                    string.Empty,
                     new[] { Strings.SetDefault, Strings.SetTrapezoid },
+                    CardPreview.NotchShape,
                     s => (int)s.DynalandNotchShape,
                     (s, i) => s.DynalandNotchShape = (DynalandNotchShape)i),
                 s => s.DynalandStyle == DynalandStyle.Notch),
@@ -1103,7 +1259,10 @@ public sealed partial class SettingsWindow : Window
                 5,
                 s => s.DynalandSize,
                 (s, v) => s.DynalandSize = (int)Math.Round(v),
-                v => ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) + "%"),
+                v => ((int)Math.Round(v)).ToString(CultureInfo.InvariantCulture) + "%"));
+
+        AddSection(Strings.SetWhatItShows);
+        AddCard(
             ToggleRow(
                 Strings.SetPrivacyDots,
                 Strings.SetPrivacyDotsNote,
@@ -1133,7 +1292,8 @@ public sealed partial class SettingsWindow : Window
                 Strings.SetDynLyrics,
                 Strings.SetDynLyricsNote,
                 s => s.DynalandLyrics,
-                (s, on) => s.DynalandLyrics = on));
+                (s, on) => s.DynalandLyrics = on),
+            LyricsExcludedRow());
     }
 
     private void BuildEdgePage()
@@ -1228,10 +1388,28 @@ public sealed partial class SettingsWindow : Window
 
     private void BuildPrivacyPage()
     {
+        AddSection(Strings.SetLeavesThisPc);
         AddCard(
             TextRow(
                 Strings.SetWeather,
                 Strings.SetPrivacyWeather),
+            TextRow(
+                Strings.SetDynLyrics,
+                Strings.SetPrivacyLyrics),
+            ToggleRow(
+                Strings.SetRemoteNotificationPictures,
+                Strings.SetRemoteNotificationPicturesNote,
+                s => s.AllowRemoteNotificationPictures,
+                (s, on) => s.AllowRemoteNotificationPictures = on),
+            TextRow(
+                Strings.SetUpdates,
+                Strings.SetPrivacyUpdates),
+            TextRow(
+                Strings.WgRss,
+                Strings.SetPrivacyRss));
+
+        AddSection(Strings.SetStaysOnThisPc);
+        AddCard(
             TextRow(
                 Strings.SetStatusRing,
                 Strings.SetPrivacyRing),
@@ -1239,14 +1417,8 @@ public sealed partial class SettingsWindow : Window
                 Strings.SetShelf,
                 Fmt.F(Strings.SetPrivacyShelf, AppPaths.ShelfFile)),
             TextRow(
-                Strings.SetDynLyrics,
-                Strings.SetPrivacyLyrics),
-            TextRow(
                 Strings.SetPageBoard,
                 Fmt.F(Strings.SetPrivacyWidgets, AppPaths.WidgetsFile)),
-            TextRow(
-                Strings.SetUpdates,
-                Strings.SetPrivacyUpdates),
             TextRow(
                 Strings.SetDiagnosticsLog,
                 Fmt.F(Strings.SetPrivacyLog, AppPaths.LogFile)),
@@ -1258,6 +1430,9 @@ public sealed partial class SettingsWindow : Window
         AddCard(TextRow(
             "Machitan " + typeof(SettingsWindow).Assembly.GetName().Version,
             Fmt.F(Strings.SetAboutText, Environment.OSVersion.Version.Build.ToString(CultureInfo.InvariantCulture))));
+
+        AddSection(Strings.SetSetup);
+        AddCard(ButtonRow(Strings.SetShowSetup, Strings.SetShowSetupNote, _host.ShowOobe));
 
         AddSection(Strings.SetUpdates);
         AddCard(
@@ -1275,7 +1450,13 @@ public sealed partial class SettingsWindow : Window
                 {
                     s.OfferPreReleases = on;
                     s.OfferPreReleasesChosen = true;
-                }));
+                }),
+            ComboRow(
+                Strings.SetUpdateVariant,
+                Strings.SetUpdateVariantNote,
+                new[] { Strings.SetUpdateAutomatic, Strings.SetUpdateFull, Strings.SetUpdateTrimmed },
+                s => (int)s.UpdateVariant,
+                (s, i) => s.UpdateVariant = (UpdateVariant)i));
         UpdateService updates = _host.Updates;
         if (!updates.IsSetupCopy)
         {
@@ -1529,12 +1710,304 @@ public sealed partial class SettingsWindow : Window
         return Row(label, description, combo);
     }
 
+    /// <summary>What a card picker's preview draws.</summary>
+    private enum CardPreview
+    {
+        Theme,
+        Mode,
+        Corner,
+        DynalandPosition,
+        DynalandShape,
+        NotchShape,
+    }
+
+    /// <summary>
+    /// A row of option cards with a drawn preview each (about 148 DIP wide, centred), instead
+    /// of a dropdown: clicking a card picks it, as do Space and Enter on the keyboard.
+    /// </summary>
+    private Grid CardPickerRow(string label, string description, string[] choices, CardPreview preview, Func<ShellSettings, int> read, Action<ShellSettings, int> write)
+    {
+        var cards = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+        var buttons = new List<Button>();
+        var dots = new List<Ellipse?>();
+
+        void Paint()
+        {
+            int selected = Math.Clamp(read(_host.Settings.Current), 0, choices.Length - 1);
+            Windows.UI.Color accent = _host.Accent.Current;
+            bool dark = IsDark();
+            var line = new SolidColorBrush(dark ? ColorHelper.FromArgb(60, 255, 255, 255) : ColorHelper.FromArgb(60, 0, 0, 0));
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                bool on = i == selected;
+                buttons[i].BorderBrush = on ? new SolidColorBrush(accent) : line;
+                buttons[i].Background = on
+                    ? new SolidColorBrush(ColorHelper.FromArgb(38, accent.R, accent.G, accent.B))
+                    : new SolidColorBrush(Colors.Transparent);
+                AutomationProperties.SetItemStatus(buttons[i], on ? Strings.SetSelected : string.Empty);
+                if (dots[i] is Ellipse dot)
+                {
+                    dot.Fill = new SolidColorBrush(accent);
+                }
+            }
+        }
+
+        for (int i = 0; i < choices.Length; i++)
+        {
+            int index = i;
+            FrameworkElement art = PreviewArt(preview, i, out Ellipse? dot);
+            art.HorizontalAlignment = HorizontalAlignment.Center;
+            dots.Add(dot);
+            var name = new TextBlock { Text = choices[i], TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
+            var content = new StackPanel { Spacing = 6 };
+            content.Children.Add(art);
+            content.Children.Add(name);
+
+            var card = new Button
+            {
+                Content = content,
+                Width = 148,
+                Padding = new Thickness(9, 10, 9, 10),
+                CornerRadius = new CornerRadius(Radii.Medium),
+                BorderThickness = new Thickness(2),
+            };
+            AutomationProperties.SetName(card, choices[i]);
+            card.Click += (_, _) =>
+            {
+                if (!_refreshing)
+                {
+                    _host.Settings.Update(s => write(s, index));
+                }
+            };
+            buttons.Add(card);
+            cards.Children.Add(card);
+        }
+
+        Paint();
+        _refreshers.Add(Paint);
+
+        return Row(label, description, cards, stacked: true);
+    }
+
+    /// <summary>
+    /// The drawn preview for one card: a small schematic of what the option looks like.
+    /// Returns the art; <paramref name="dot"/> is the accent dot (corner previews only).
+    /// </summary>
+    /// <summary>
+    /// The Default notch as a path, 88 by 28: a straight top edge, sides sweeping down in
+    /// one smooth curve, a flat bottom. (Sam's reference, 2026-11-29: the sides rise to the
+    /// top edge in a single smooth curve, not a flat bottom with small rounded corners.)
+    /// </summary>
+    /// <summary>
+    /// The Default notch: a tab, per Sam's reference (a 133 by 65 crop of the real notch).
+    /// Vertical sides, a flat bottom with rounded corners, and a slight flare at the top
+    /// (the top edge is wider than the body, the "ears"). Not a scoop: the scoop was a
+    /// misread of an earlier reference. 92 wide at the flared top, 88 at the body, 20 tall.
+    /// </summary>
+    private static Path TabPath(Brush fill)
+    {
+        return new Path
+        {
+            Data = new PathGeometry
+            {
+                Figures = new PathFigureCollection
+                {
+                    new PathFigure
+                    {
+                        StartPoint = new Windows.Foundation.Point(0, 0),
+                        IsClosed = true,
+                        Segments = new PathSegmentCollection
+                        {
+                            new LineSegment { Point = new Windows.Foundation.Point(92, 0) },
+                            new LineSegment { Point = new Windows.Foundation.Point(90, 4) },
+                            new LineSegment { Point = new Windows.Foundation.Point(90, 14) },
+                            new ArcSegment { Point = new Windows.Foundation.Point(81, 20), Size = new Windows.Foundation.Size(8, 6), SweepDirection = SweepDirection.Clockwise },
+                            new LineSegment { Point = new Windows.Foundation.Point(11, 20) },
+                            new ArcSegment { Point = new Windows.Foundation.Point(2, 14), Size = new Windows.Foundation.Size(8, 6), SweepDirection = SweepDirection.Clockwise },
+                            new LineSegment { Point = new Windows.Foundation.Point(2, 4) },
+                            new LineSegment { Point = new Windows.Foundation.Point(0, 0) },
+                        },
+                    },
+                },
+            },
+            Fill = fill,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Top,
+        };
+    }
+
+    private FrameworkElement PreviewArt(CardPreview kind, int index, out Ellipse? dot)
+    {
+        dot = null;
+        bool dark = IsDark();
+        var fillBrush = new SolidColorBrush(dark ? ColorHelper.FromArgb(255, 58, 58, 58) : ColorHelper.FromArgb(255, 216, 216, 216));
+        var lineBrush = new SolidColorBrush(dark ? ColorHelper.FromArgb(255, 96, 96, 96) : ColorHelper.FromArgb(255, 160, 160, 160));
+        // The Dynaland shapes: bright on purpose, so they read on the card in either theme.
+        var shapeBrush = new SolidColorBrush(dark ? ColorHelper.FromArgb(255, 208, 208, 208) : ColorHelper.FromArgb(255, 74, 74, 74));
+
+        switch (kind)
+        {
+            case CardPreview.Theme:
+            {
+                var box = new Border { Width = 128, Height = 66, CornerRadius = new CornerRadius(6), BorderBrush = lineBrush, BorderThickness = new Thickness(1) };
+                if (index == 0)
+                {
+                    box.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 32, 32, 32));
+                }
+                else if (index == 1)
+                {
+                    box.Background = new SolidColorBrush(ColorHelper.FromArgb(255, 243, 243, 243));
+                }
+                else
+                {
+                    var halves = new Grid();
+                    halves.ColumnDefinitions.Add(new ColumnDefinition());
+                    halves.ColumnDefinitions.Add(new ColumnDefinition());
+                    var left = new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(255, 32, 32, 32)), CornerRadius = new CornerRadius(6, 0, 0, 6) };
+                    var right = new Border { Background = new SolidColorBrush(ColorHelper.FromArgb(255, 243, 243, 243)), CornerRadius = new CornerRadius(0, 6, 6, 0) };
+                    halves.Children.Add(left);
+                    Grid.SetColumn(right, 1);
+                    halves.Children.Add(right);
+                    box.Child = halves;
+                }
+                return box;
+            }
+            case CardPreview.Mode:
+            {
+                var box = new Grid { Width = 128, Height = 66 };
+                if (index == 0)
+                {
+                    var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        row.Children.Add(new Border { Width = 36, Height = 20, CornerRadius = new CornerRadius(10), Background = fillBrush, BorderBrush = lineBrush, BorderThickness = new Thickness(1) });
+                    }
+                    box.Children.Add(row);
+                }
+                else if (index == 1)
+                {
+                    box.Children.Add(new Border { Width = 112, Height = 20, CornerRadius = new CornerRadius(10), Background = fillBrush, BorderBrush = lineBrush, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                }
+                else
+                {
+                    box.Children.Add(new Border { Width = 128, Height = 20, CornerRadius = new CornerRadius(2), Background = fillBrush, BorderBrush = lineBrush, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+                }
+                return box;
+            }
+            case CardPreview.Corner:
+            {
+                var box = new Grid { Width = 128, Height = 66 };
+                var square = new Grid { Width = 56, Height = 56, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                square.Children.Add(new Border { BorderBrush = lineBrush, BorderThickness = new Thickness(1), Background = new SolidColorBrush(Colors.Transparent) });
+                dot = new Ellipse { Width = 14, Height = 14, Fill = new SolidColorBrush(_host.Accent.Current), Margin = new Thickness(4) };
+                dot.HorizontalAlignment = index == 0 || index == 2 ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+                dot.VerticalAlignment = index < 2 ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+                square.Children.Add(dot);
+                box.Children.Add(square);
+                return box;
+            }
+            case CardPreview.DynalandPosition:
+            {
+                var box = new Grid { Width = 128, Height = 66 };
+                box.Children.Add(new Border { BorderBrush = lineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Colors.Transparent) });
+                var pill = new Border { Width = 88, Height = 20, Background = shapeBrush, HorizontalAlignment = HorizontalAlignment.Center };
+                if (index == 2)
+                {
+                    // Bottom: the pill sits on the bottom edge, its top corners rounded.
+                    pill.VerticalAlignment = VerticalAlignment.Bottom;
+                    pill.CornerRadius = new CornerRadius(10, 10, 0, 0);
+                }
+                else
+                {
+                    // Top (and opposite the bar): the pill hangs from the top edge, its bottom corners rounded.
+                    pill.VerticalAlignment = VerticalAlignment.Top;
+                    pill.CornerRadius = new CornerRadius(0, 0, 10, 10);
+                }
+                box.Children.Add(pill);
+                if (index == 0)
+                {
+                    // Opposite the bar: the bar is a strip on the bottom edge.
+                    box.Children.Add(new Border { Height = 8, Background = shapeBrush, VerticalAlignment = VerticalAlignment.Bottom });
+                }
+                return box;
+            }
+            case CardPreview.DynalandShape:
+            {
+                var box = new Grid { Width = 128, Height = 66 };
+                box.Children.Add(new Border { BorderBrush = lineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Colors.Transparent) });
+                if (index == 0)
+                {
+                    // Notch: a tab hanging from the top edge.
+                    box.Children.Add(TabPath(shapeBrush));
+                }
+                else
+                {
+                    // Island: a pill floating near the top, not in the vertical centre.
+                    box.Children.Add(new Border { Width = 88, Height = 20, Background = shapeBrush, CornerRadius = new CornerRadius(10), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Center });
+                }
+                return box;
+            }
+            case CardPreview.NotchShape:
+            {
+                var box = new Grid { Width = 128, Height = 66 };
+                box.Children.Add(new Border { BorderBrush = lineBrush, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Background = new SolidColorBrush(Colors.Transparent) });
+                if (index == 0)
+                {
+                    // Default: the notch, a tab hanging from the top edge.
+                    box.Children.Add(TabPath(shapeBrush));
+                }
+                else
+                {
+                    // Trapezoid: wider at the top edge, slanted sides, rounded bottom corners.
+                    var trapezoid = new Path
+                    {
+                        Data = new PathGeometry
+                        {
+                            Figures = new PathFigureCollection
+                            {
+                                // The figure starts at x=0, like the tab: a figure that starts at x=20
+                                // sits off-centre (the Path lays the geometry out from its own origin).
+                                // The slant matches Sam's reference shape (gentler than the first try,
+                                // flat bottom about 49 wide) and the corner radius is raised to 8.
+                                // The corners are Beziers, not arcs: the ArcSegment kept puffing the
+                                // corners out into bulges, and a Bezier is fixed by its control points.
+                                new PathFigure
+                                {
+                                    StartPoint = new Windows.Foundation.Point(0, 0),
+                                    IsClosed = true,
+                                    Segments = new PathSegmentCollection
+                                    {
+                                        new LineSegment { Point = new Windows.Foundation.Point(88, 0) },
+                                        new LineSegment { Point = new Windows.Foundation.Point(80.6, 13.1) },
+                                        new BezierSegment { Point1 = new Windows.Foundation.Point(78.4, 16.9), Point2 = new Windows.Foundation.Point(73, 20), Point3 = new Windows.Foundation.Point(68.6, 20) },
+                                        new LineSegment { Point = new Windows.Foundation.Point(19.4, 20) },
+                                        new BezierSegment { Point1 = new Windows.Foundation.Point(15, 20), Point2 = new Windows.Foundation.Point(9.6, 16.9), Point3 = new Windows.Foundation.Point(7.4, 13.1) },
+                                    },
+                                },
+                            },
+                        },
+                        Fill = shapeBrush,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Top,
+                    };
+                    box.Children.Add(trapezoid);
+                }
+                return box;
+            }
+            default:
+            {
+                return new Grid { Width = 128, Height = 66 };
+            }
+        }
+    }
+
     private Grid CornerRow(string label, Func<ShellSettings, ScreenCorner> read, Action<ShellSettings, ScreenCorner> write)
     {
-        return ComboRow(
+        return CardPickerRow(
             label,
             string.Empty,
             new[] { Strings.SetTopLeft, Strings.SetTopRight, Strings.SetBottomLeft, Strings.SetBottomRight },
+            CardPreview.Corner,
             s => (int)read(s),
             (s, i) => write(s, (ScreenCorner)i));
     }
@@ -1591,6 +2064,44 @@ public sealed partial class SettingsWindow : Window
         return Row(label, description, control);
     }
 
+    /// <summary>
+    /// The lyrics exclusion list: one entry per line, matched against the playing app, the
+    /// title and the artist; a match means no lyrics lookup at all. Saved a moment after
+    /// the last key, like the sliders (and when the page is left or Settings closes).
+    /// </summary>
+    private Grid LyricsExcludedRow()
+    {
+        var box = new TextBox
+        {
+            Text = _host.Settings.Current.LyricsExcluded,
+            AcceptsReturn = true,
+            TextWrapping = TextWrapping.Wrap,
+            MinHeight = 64,
+            MaxLength = 2000,
+        };
+        AutomationProperties.SetName(box, Strings.SetLyricsExcluded);
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+
+        void Refresh()
+        {
+            if (box.FocusState == FocusState.Unfocused)
+            {
+                box.Text = _host.Settings.Current.LyricsExcluded;
+            }
+        }
+
+        _refreshers.Add(Refresh);
+        box.TextChanged += (_, _) =>
+        {
+            string text = box.Text;
+            _pendingSliderChange = s => s.LyricsExcluded = text;
+            _sliderTimer.Stop();
+            _sliderTimer.Start();
+        };
+        box.LostFocus += (_, _) => FlushSlider();
+
+        return Row(Strings.SetLyricsExcluded, Strings.SetLyricsExcludedNote, box, stacked: true);
+    }
     /// <summary>
     /// The chosen weather place: type a city (or "latitude, longitude") and press Find; the
     /// first match becomes the place and the weather switches to it. Below: what is used now.
@@ -1784,7 +2295,7 @@ public sealed partial class SettingsWindow : Window
                     else
                     {
                         detail.Text = updates.Problem == UpdateProblem.NoInstaller
-                            ? Fmt.F(Strings.UpdNoInstaller, updates.ThisPc)
+                            ? Fmt.F(Strings.UpdNoInstaller, updates.ChosenPc)
                             : Strings.UpdNoDigest;
                         AddButton(Strings.UpdReleasePage, OpenPage, accent: true);
                     }
@@ -1973,3 +2484,4 @@ public sealed partial class SettingsWindow : Window
         AppWindow.Resize(new SizeInt32((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDip * scale)));
     }
 }
+

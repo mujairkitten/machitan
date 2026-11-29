@@ -1228,7 +1228,7 @@ public sealed partial class QuickSettingsFlyout : FlyoutWindow
             ShowMute();
         };
 
-        Slider slider = MakeSlider(Strings.QsVolume);
+        Slider slider = MakeSlider(Strings.QsVolume, () => Host.Settings.Current);
         TextBlock value = MakeValueText();
         slider.ValueChanged += (_, e) =>
         {
@@ -1259,7 +1259,7 @@ public sealed partial class QuickSettingsFlyout : FlyoutWindow
             Child = MakeGlyph(BrightnessGlyph, 16),
         };
 
-        Slider slider = MakeSlider(label);
+        Slider slider = MakeSlider(label, () => Host.Settings.Current);
         TextBlock value = MakeValueText();
         _updating = true;
         slider.Value = Math.Round(display.CurrentPercent);
@@ -1311,7 +1311,7 @@ public sealed partial class QuickSettingsFlyout : FlyoutWindow
         return row;
     }
 
-    private static Slider MakeSlider(string name)
+    private static Slider MakeSlider(string name, Func<ShellSettings> readSettings)
     {
         var slider = new Slider
         {
@@ -1324,6 +1324,7 @@ public sealed partial class QuickSettingsFlyout : FlyoutWindow
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(slider, name);
+        EnableWheel(slider, readSettings);
         return slider;
     }
 

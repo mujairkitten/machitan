@@ -26,8 +26,23 @@ internal static class WidgetKinds
     /// <summary>What is playing, with its controls (v0.9.3).</summary>
     internal const string NowPlaying = "NowPlaying";
 
+    /// <summary>A Pomodoro focus timer (v0.9.3).</summary>
+    internal const string FocusTimer = "FocusTimer";
+
+    /// <summary>CPU, memory and disk use (v0.9.3).</summary>
+    internal const string SystemUsage = "SystemUsage";
+
+    /// <summary>Pictures from a folder the user picks (v0.9.3).</summary>
+    internal const string PhotoGallery = "PhotoGallery";
+
+    /// <summary>Headlines from feeds the user adds (v0.9.3).</summary>
+    internal const string Rss = "Rss";
+
+    /// <summary>A to-do list (v0.9.4).</summary>
+    internal const string TodoList = "TodoList";
+
     /// <summary>The kinds this version can show, in the Add menu's order (Sam's list's order).</summary>
-    internal static readonly string[] Known = { ClockCalendar, Clock, Weather, NowPlaying, Note };
+    internal static readonly string[] Known = { ClockCalendar, Clock, Weather, NowPlaying, Note, FocusTimer, SystemUsage, PhotoGallery, Rss, TodoList };
 
     internal static bool IsKnown(string kind) => Array.IndexOf(Known, kind) >= 0;
 }

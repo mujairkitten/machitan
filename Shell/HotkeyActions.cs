@@ -28,6 +28,8 @@ namespace Machitan.Shell;
 /// Alt+Esc: the next open window, in the bar's order (minimised windows are skipped).
 /// Win+N: Machitan's calendar. Win+A: Machitan's quick settings (both caught in the hook
 ///   when Windows keeps them, like Win+1..9).
+/// Win+W: the widget sidebar, open or closed (Windows owns it for its Widgets, so it is
+///   caught in the hook when Windows keeps it, like Win+N and Win+A).
 /// Win+Tab and Win+`: Machitan's switcher, both caught in the hook when Windows keeps them
 ///   (Sam's choice: Win+Tab opens Machitan's switcher, not Windows' Task View).
 /// Win+X: Machitan's own Win+X menu above its Start button (caught in the hook when Windows
@@ -41,6 +43,7 @@ internal static class HotkeyActions
     private const uint KeyL = 0x4C;
     private const uint KeyR = 0x52;
     private const uint KeyN = 0x4E;
+    private const uint KeyW = 0x57;
     private const uint Key0 = 0x30;
     private const uint Key1 = 0x31;
     private const uint KeyTab = 0x09;
@@ -77,6 +80,7 @@ internal static class HotkeyActions
         list.Add(new HotkeyDefinition("Alt+Esc", "Alt+Esc", User32.MOD_ALT, User32.VK_ESCAPE, () => NextWindow(host)));
         list.Add(new HotkeyDefinition("Win+N", "Win+N", User32.MOD_WIN, KeyN, host.ToggleCalendar, catchWhenWindowsOwnsIt: true));
         list.Add(new HotkeyDefinition("Win+A", "Win+A", User32.MOD_WIN, KeyA, host.ToggleQuickSettings, catchWhenWindowsOwnsIt: true));
+        list.Add(new HotkeyDefinition("Win+W", "Win+W", User32.MOD_WIN, KeyW, host.ToggleSidebar, catchWhenWindowsOwnsIt: true));
         list.Add(new HotkeyDefinition("Win+Tab", "Win+Tab", User32.MOD_WIN, KeyTab, host.ShowSwitcher, catchWhenWindowsOwnsIt: true));
         list.Add(new HotkeyDefinition("Win+`", "Win+`", User32.MOD_WIN, KeyBacktick, host.ShowSwitcher, catchWhenWindowsOwnsIt: true));
         list.Add(new HotkeyDefinition("Win+X", "Win+X", User32.MOD_WIN, KeyX, host.ToggleWinXMenu, catchWhenWindowsOwnsIt: true));

@@ -37,7 +37,7 @@
 
     <Product>Machitan</Product>
     <Description>Alternative modern shell for Windows 11</Description>
-    <Version>0.9.3</Version>
+    <Version>0.9.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -49,6 +49,8 @@
     <PackageReference Include="Microsoft.WindowsAppSDK.Runtime" Version="2.7.0" />
     <!-- WMI: the laptop screen's brightness in quick settings (Win+A). Agreed with Sam, 2026-11-17. -->
     <PackageReference Include="System.Management" Version="10.0.14" />
+    <!-- MVVM: ViewModels (ObservableObject, [ObservableProperty], [RelayCommand]) for new features; adopted for the E2-1 fix. Agreed with Sam, 2026-11-27. -->
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
   </ItemGroup>
 
   <ItemGroup>
@@ -69,6 +71,10 @@
     <!-- Next to Machitan.exe, for AppWindow.SetIcon (the window's taskbar and Alt+Tab icon). -->
     <None Remove="machitan.ico" />
     <Content Include="machitan.ico">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <!-- The Focus timer's chime, played when a phase ends. -->
+    <Content Include="Assets\chime.wav">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

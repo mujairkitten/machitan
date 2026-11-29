@@ -204,9 +204,6 @@ public sealed partial class DynalandWindow : Window
     /// <summary>After a popup, Windows may add more notifications to it without showing it again: looked for this long.</summary>
     private const long PopupSessionMs = 8000;
 
-    /// <summary>A notification at least this old and not shown came with no popup Machitan saw (a test line).</summary>
-    private const double UnpairedNoteSeconds = 3;
-
     /// <summary>How long a hidden popup's notification is looked for in Windows' list (WindowsFlyouts waits 2.5 s).</summary>
     private const long NoteWantedMs = 2400;
 
@@ -579,9 +576,6 @@ public sealed partial class DynalandWindow : Window
     private int _notePeekPicturesVersion = -1;
     private double _notePeekHeight = NotePeekHeight;
 
-    /// <summary>Test lines only (v0.9.3 test build): notifications already noted as having come with no popup.</summary>
-    private readonly HashSet<uint> _noteUnpairedLogged = new();
-    private int _noteTestLines;
     private string _artKey = string.Empty;
     private bool _artFound;
     private int _artVersion;
@@ -5461,7 +5455,6 @@ public sealed partial class DynalandWindow : Window
         if (now > _noteWantedUntil && now > _popupSessionUntil)
         {
             _noteRetry.Stop();
-            NoteUnpaired(current);
             return;
         }
 
@@ -5491,36 +5484,6 @@ public sealed partial class DynalandWindow : Window
         if (_shown && !_closed && !_hovering)
         {
             Peek(PillShape.Note);
-        }
-    }
-
-    /// <summary>
-    /// Test lines only (v0.9.3 test build): a notification Windows created 3 to 15 s ago that
-    /// Dynaland never showed came with no popup Machitan saw (Do not disturb, an app whose
-    /// popups are off, or a popup Machitan missed). Never the notification's app, title or text.
-    /// </summary>
-    private void NoteUnpaired(IReadOnlyList<NotificationEntry> current)
-    {
-        if (_noteTestLines >= 20 || !_shown || !_host.Settings.Current.DynalandNotifications || _notes.Access != NotificationAccess.Allowed)
-        {
-            return;
-        }
-
-        DateTimeOffset now = DateTimeOffset.Now;
-        foreach (NotificationEntry entry in current)
-        {
-            double age = (now - entry.Time).TotalSeconds;
-            if (age >= UnpairedNoteSeconds && age <= NewNoteSeconds && !_noteShownIds.Contains(entry.Id) && _noteUnpairedLogged.Add(entry.Id))
-            {
-                _noteTestLines++;
-                Log.Info("Dynaland (test): a new notification in Windows' list came with no popup Machitan saw ("
-                    + Math.Round(age).ToString(CultureInfo.InvariantCulture) + " s old; Do not disturb, an app whose popups are off, or a popup Machitan missed).");
-            }
-        }
-
-        if (_noteUnpairedLogged.Count > 200)
-        {
-            _noteUnpairedLogged.Clear();
         }
     }
 

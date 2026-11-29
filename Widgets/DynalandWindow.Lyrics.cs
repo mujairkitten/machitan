@@ -16,7 +16,8 @@ namespace Machitan.Widgets;
 /// singing (an empty line) shows the title again. Asked once per song (LyricsService; a local
 /// .lrc next to the song's file when LRCLIB has none, for WACUP and other Winamp-style players);
 /// nothing is asked while the setting is off, or for an app that reports no position in the
-/// song. While a line shows, the pill widens to fit it (Sam: "make the width adaptive to the
+/// song, or for a source on the exclusion list (Settings > Dynaland: reddit, and any the
+/// user adds). While a line shows, the pill widens to fit it (Sam: "make the width adaptive to the
 /// lyrics"), up to the open views' width (the trapezoid a little less, for its slanted sides);
 /// back to the music width when the title shows again. A line still too long gets smaller,
 /// down to 10 (from 12), and if even that is too long it slides once, to show its end before
@@ -160,7 +161,8 @@ public sealed partial class DynalandWindow
     /// <summary>On every media change and settings change: a new song is looked up once; the line follows the song while it plays.</summary>
     private void FollowLyrics(MediaSnapshot media)
     {
-        bool wanted = _host.Settings.Current.DynalandLyrics && media.HasMedia && media.HasTimeline && media.Title.Length > 0;
+        bool wanted = _host.Settings.Current.DynalandLyrics && media.HasMedia && media.HasTimeline && media.Title.Length > 0
+            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, _host.Settings.Current.LyricsExcluded);
         if (!wanted)
         {
             if (_lyricsKey.Length > 0)

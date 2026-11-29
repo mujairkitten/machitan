@@ -1,10 +1,10 @@
 # Machitan status
 
-The resume note. Read it first, then `CHANGELOG.md` (what each version changed) and `README.md`. Sam (the owner) builds and runs; Claude writes the code. Updated 2026-11-25: v0.9.2's changelog written; its checks wait for Sam (see "0.9.2 checklist").
+The resume note. Read it first, then `CHANGELOG.md` (what each version changed) and `README.md`. Sam (the owner) builds and runs; Claude writes the code. Updated 2026-11-29: 0.9.3 shipped (2026-11-27); 0.9.4 in progress. Sam's build and run, 2026-11-29: every check done except the calendar widget's midnight move (to check tonight).
 
 ## Numbering
 
-Work is numbered by version: this is v0.9.2. The old batch, part and line numbers are retired; do not use them in new work. `CHANGELOG-i1.md` stays as it is: the detailed working history up to v0.9.1 and the first v0.9.2 changes (its "Part" numbers are history). This file replaces `HANDOFF-i1.md`.
+Work is numbered by version: this is v0.9.4. The old batch, part and line numbers are retired; do not use them in new work. `CHANGELOG-old.md` stays as it is: the detailed working history up to v0.9.1 and the first v0.9.2 changes (its "Part" numbers are history).
 
 ## Versions
 
@@ -13,7 +13,8 @@ Work is numbered by version: this is v0.9.2. The old batch, part and line number
 | 0.9.0 | 2026-11-21 | Released (GitHub tag `v0.9.0`) | First public beta: the bar (bubbles, joined or full width, pins, Show Desktop with peek, auto-hide, previews, drag and drop, groups, custom mode, tray with its ^ box, own Start button pictures, wallpaper accent, animations), Machitan's Start (search, pins, All apps, app menus, file previews, folders, power menu), the keyboard (Win, Win+1..9, Win+N, Win+A, Win+`, Win+X, optionally while an admin app runs), the info line and status ring, Dynaland (music, volume, camera and mic dots, tray icons), Settings, English and Indonesian, run at startup, two installers (Full, Trimmed). |
 | 0.9.1 | 2026-11-23 | Released (commit "v0.9.1"; Sam made its installers) | Windows' notifications in Dynaland (with their pictures), Start's new layout (greeting, pinned categories, Most used, letters, drag and drop), Lock in the power menu, ring and Dynaland options (low-battery level, transparency, trapezoid notch), Win+N and Win+A by their widgets, bar fixes. |
 | 0.9.2 | 2026-11-25 | Changelog written (Sam, 2026-11-25 12:18: "write me 0.9.2 changelog, the timestamp, today. i will check this when 0.9.3 is ready to ship."); not all of it has run yet, see "0.9.2 checklist" | File shelf in Dynaland, in-app update (with pre-releases), calculator and actions in search, Settings' search box, volume in Dynaland's player, action center in Win+A, split taskbar, Windows on Arm, admin shortcuts set up by the installer, new apps found at once, search icon fix. |
-| 0.9.3 | - | Next | The rest of the Most wanted list (5: Explorer's flyouts, spike first; 6: multi-monitor), and the 0.9.2 checks before it ships. Also a GitHub Actions workflow (Sam, 2026-11-25 12:30: "later, for v0.9.3"): build on every push; on a tag such as `v0.9.3`, the four installers as build-installer.cmd makes them (.NET 10 SDK, the four `dotnet publish`, Inno Setup), attached to a GitHub release (pre-release below 1.0) under their usual names, so the in-app update finds them and GitHub adds their SHA-256s; optionally a start on a `windows-11-arm` runner. Free on the public repo; installers stay unsigned. Done ahead (Sam, 12:34: "next time, mark the x64 build output as x64"): the x64 installers are `Machitan-Setup-<version>-x64-Full.exe` and `-x64-Trimmed.exe`, their folders `publish\Machitan-x64-Full` and `-x64-Trimmed` (build-installer.cmd, installer/Machitan.iss); the in-app update takes the x64 name with or without "-x64", so copies made before still find it. When 0.9.3 ships: README.md's download table (lines 24-25) and build section (line 115) still give the old names. `Machitan.csproj` says 0.9.3 since the item 5 spike (2026-11-25). |
+| 0.9.3 | 2026-11-27 | Released (GitHub tag `v0.9.3`) | Dynaland instead of Windows' flyouts (volume and brightness, new notifications, charger, copy and cut), the widget sidebar and desktop widgets (Clock and calendar, Clock, Weather, Now playing, Note), synced lyrics in Dynaland, Wi-Fi networks in quick settings, quick settings in Windows 11's own look, the status ring on a desktop PC and on a network cable, x64 installers marked x64. |
+| 0.9.4 | - | In progress (no date yet) | The 8x3 review fixes, Start folders (Pinned and All apps, kept apart), the Settings revamp (cards with drawn previews, "Automatic"), widgets batch 2 (Focus timer, System usage, Photo gallery, RSS news) and its fixes, the Focus timer's chime (bundled, then a sound you pick), the full-screen sidebar and Win+W, the first-run setup, the to-do list widget, the Dynaland preview redraw, and the chime and full-screen fixes. `Machitan.csproj` says 0.9.4 (Sam, 2026-11-29). |
 
 ## The project
 
@@ -21,7 +22,7 @@ Machitan is an alternative shell for Windows 11: its own taskbar ("the bar", an 
 
 - Folder: `C:\mujairkitten\projects\machitan` (Sam's PC). Sam opens `Machitan.csproj` in Visual Studio 2026 and uses GitHub Desktop. Public on GitHub: github.com/mujairkitten/machitan.
 - Stack: .NET 10 (`net10.0-windows10.0.19041.0`), WinUI 3, Windows App SDK 2.7.0 (only `Microsoft.WindowsAppSDK.WinUI` and `.Runtime`, not the all-in-one package; do not downgrade), System.Management 10.0.14, x64 and ARM64 (ARM64 since v0.9.2, not built yet), unpackaged, self-contained (the Trimmed installers are the same without .NET).
-- Version: `<Version>` in `Machitan.csproj` (0.9.2 now) is the installed version's source of truth; the installers take it from Machitan.exe.
+- Version: `<Version>` in `Machitan.csproj` (0.9.4 now) is the installed version's source of truth; the installers take it from Machitan.exe.
 - PC: Windows 11 26H2 build 26300.10066, 1920 x 1200 at 150%, laptop (battery).
 - Machitan's data and log: `C:\Users\Sammy\AppData\Roaming\Machitan` (`settings.json`, `bar-layout.json`, `pins.json`, `start-pins.json`, `app-usage.json`, `diagnostics.log`). The log is the main evidence: ask Sam for it.
 
@@ -63,7 +64,7 @@ Machitan is an alternative shell for Windows 11: its own taskbar ("the bar", an 
 
 ### 0.9.2 checklist (Sam checks it before 0.9.3 ships)
 
-What Sam has run so far, and what not. Each item's own "To check" below (or in `CHANGELOG-i1.md` for the first five) says how.
+What Sam has run so far, and what not. Each item's own "To check" below (or in `CHANGELOG-old.md` for the first five) says how.
 
 Checked by Sam:
 - Volume in Dynaland's player (1).
@@ -77,7 +78,7 @@ Not built or run yet (as far as Claude knows):
 - Shelf "Clear all" (3c).
 - Installer's admin-shortcuts box (3b): ticked; on after installing; stays off after being turned off; shelf drops still work.
 - In-app update (4, 4b, 4c): check (newest, failed without network), an offer (with a lower `<Version>` for a moment), "(pre-release)", the switch off gives "No release to offer", Start's "Update: x.y.z", download, SHA-256, Setup closing and restarting Machitan.
-- Action center in Win+A, split taskbar (both shapes), new apps found at once, the search icon closing Start (the first five, `CHANGELOG-i1.md`).
+- Action center in Win+A, split taskbar (both shapes), new apps found at once, the search icon closing Start (the first five, `CHANGELOG-old.md`).
 - ARM64: the four installers from build-installer.cmd; a run on an Arm PC (none tried).
 
 ### Done first (2026-11-24; builds since 2026-11-25, not run yet)
@@ -90,7 +91,7 @@ Sam (2026-11-23 23:08) asked for five things; asked back, he chose quick switche
 4. New apps found at once (`Shell/AppWatcher.cs`, `Shell/AppCatalog.cs` `RefreshNow`, `Shell/ShellHost.cs`): the Start menu's Programs folders and Windows' package catalog; the app list is built again 2 s after the last change.
 5. Split taskbar (Settings > Taskbar > Pinned and open apps: Together (default), Two rows in one bar, Two stacked bars; `TaskbarSplit`; `Bar/BarWindow.*`): pinned apps on top, open apps below; `AppBubble.PinnedPanel`, `_builtTopIds`/`_shownIds`, `SegmentHeightDip`/`BarHeightDip`; drags stay within the row's kind (`BubbleSnap.Full`).
 
-To check (with the first v0.9.2 build): see `CHANGELOG-i1.md`, the last entry, "To check".
+To check (with the first v0.9.2 build): see `CHANGELOG-old.md`, the last entry, "To check".
 
 ### Most wanted (Sam's inspiration ranking, 2026-11-24)
 
@@ -794,7 +795,7 @@ To check (Sam):
 
 Sam (22:23): "make the widgets draggable (just swapping positions and in to/out from the sidebar)"; (22:24): "also make the title (not lyrics) scrolls automatically in the widget (both sidebar and desktop". ("do it" at 22:23 is the next widgets, v093-29.)
 
-**Status: delivered, waiting for build and Sam's test.** No new packages, settings or strings.
+**Status: green (Sam, 2026-11-26, handoff note: confirmed working).** No new packages, settings or strings.
 
 - `Shell/WidgetStore.cs`: `SetPlace(id, desktop, x, y, before, atEnd)`: to the desktop at a spot (physical pixels), or into the sidebar before a widget or at the end. `Swap(a, b)`: two widgets change places.
 - `Widgets/SidebarWindow.cs`: a card's name row is its handle (WgDragHint as its name). Pressed and moved 6 DIP, the card follows the pointer (a TranslateTransform, on top, faded to 0.8); the card under the pointer gets an accent edge and tint (an overlay, so nothing shifts). Let go on it: `Swap`. Past the sidebar's inner edge by 24 DIP the card fades to 0.45 and nothing is marked; let go there: `SetPlace(desktop)` with the card's top-left where it was let go (minus the window's 4 DIP padding). Near the list's top or bottom (40 DIP) it scrolls 24 DIP every 50 ms, and the card keeps up. The changes run after the release (queued). A lost pointer puts the card back. Not while the widgets file is read-only.
@@ -808,9 +809,396 @@ To check (Sam):
 4. Drag a desktop widget by its name onto the sidebar: the card under the pointer is marked; let go: it is in the sidebar before that card (or at the end). Sliding sidebar: hold the widget at the screen's edge: the sidebar slides in.
 5. Now playing with a long title, in the sidebar and on the desktop: it scrolls; pause: it stops; centred: a short title is centred.
 
+### Focus timer (Pomodoro) (2026-11-28, v093-29)
+
+Sam (Nov 26 handoff note): widgets batch 2, first: a focus timer / Pomodoro. The first real ViewModel: the state lives in `ViewModels/FocusTimerViewModel.cs` (CommunityToolkit.Mvvm, already referenced; the scoped-adoption note is in `ViewModels/README.md`).
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 11 new strings (en + id).
+
+- `ViewModels/FocusTimerViewModel.cs` (new): `Remaining`, `Phase` ("Work"/"Break"), `IsRunning`, `Progress` (0..1), `SessionsCompleted`; `Configure(workMinutes, breakMinutes)` (clamped 1..180, restarts at Work, keeps the sessions); `[RelayCommand]` Start/Pause/Reset; `Tick()` once a second (on zero: a finished work phase counts a session, then Break; a finished break goes back to Work, paused). It never builds UI and never touches files or settings; the lengths come in through the constructor.
+- `Widgets/FocusTimerWidget.cs` (new): the countdown `mm:ss` (60-minute phases show "60:00", never "00:00"), the phase, a ProgressBar, a Start/Pause toggle and a Reset button calling the ViewModel's generated commands, and the sessions line. A 1-second DispatcherQueueTimer calls `Tick()` while shown; the countdown pauses while hidden, as the clock stops ticking then. Its choices (Customize): the work length (15/25/45/60) and the break length (5/10/15), and the alignment. 170 DIP tall on the desktop.
+
+To check (Sam):
+1. Build.
+2. Add a Focus timer: it shows 25:00 and "Work", 0 sessions done.
+3. Start: it counts down; pause: it stops; resume: it goes on; reset: back to 25:00.
+4. Let a work phase run out (or set the work length to 15 and wait): the sessions count goes up and it switches to Break, paused.
+5. Customize: change the work length to 15: it restarts at 15:00; the sessions done stay.
+
+### System usage: CPU, memory, disk (2026-11-28, v093-30)
+
+Sam (Nov 26 handoff note): widgets batch 2, second: system usage, CPU, memory and disk from real counters. No new packages: WMI (System.Management, already referenced) for CPU and memory, DriveInfo for the disk.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 7 new strings (en + id).
+
+- `Widgets/SystemUsageWidget.cs` (new): CPU %, memory % and disk % with a bar each, refreshed every 2 seconds while shown. CPU is the average `LoadPercentage` over `Win32_Processor`; memory is `(1 - FreePhysicalMemory / TotalVisibleMemorySize)` from `Win32_OperatingSystem`; the disk is one drive's fill from DriveInfo (the Windows drive to start with). WMI runs off the UI thread (Task.Run, a `_busy` guard); a WMI number is read with a `Convert.ToDouble` helper, so it works whatever integer type Windows gives. When Windows cannot be read at all, the whole widget says so; a single dead counter shows "n/a". Its choices (Customize): the drive (built at open time from the ready drives, with their volume labels) and the alignment. 150 DIP tall on the desktop.
+
+To check (Sam):
+1. Build.
+2. Add a System usage widget: three bars with percents, close to Task Manager's.
+3. Wait: the numbers move every 2 seconds.
+4. Customize: pick another drive: the Disk row follows it, with its free space under it.
+
+### Photo gallery (2026-11-28, v093-31)
+
+Sam (Nov 26 handoff note): widgets batch 2, third: a photo gallery from a folder Sam picks, Pictures by default. A missing or empty folder shows honestly empty, never crashes.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 8 new strings (en + id).
+
+- `Widgets/PhotoGalleryWidget.cs` (new): one picture at a time from a folder, with previous and next (wrapping round), "3 of 12" and the file name. The folder is stored in the widget's Data ("Folder"). The list is read off the UI thread (top level only, .jpg/.jpeg/.png/.bmp/.gif/.webp/.tif/.tiff, by name); the picture loads at 800 px wide and only when the file changes; the current picture is kept across reloads when it is still there. A folder that is gone says "This folder is gone"; one with no pictures says so. Its choices (Customize): the folder (a text box, saved when it loses focus; empty means Pictures) and a "Choose a folder" button (a FolderPicker starting at Pictures, owned by the widget's window), and the alignment. It reloads each time it is shown. 240 DIP tall on the desktop.
+
+To check (Sam):
+1. Build.
+2. Add a Photo gallery: it shows a picture from your Pictures folder, with "1 of N" and its name.
+3. Previous/next: it steps through them, wrapping round from the last back to the first.
+4. Customize: pick another folder with pictures: it shows those instead.
+5. Pick an empty folder: it says there are no pictures yet, and does not crash. Point it at a folder that is gone: it says the folder is gone.
+
+### RSS news (2026-11-28, v093-32)
+
+Sam (Nov 26 handoff note): widgets batch 2, fourth: RSS news, feeds the user adds, none built in. The Privacy text says what it fetches.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 8 new strings (en + id, one of them the Privacy row).
+
+- `Widgets/RssNewsWidget.cs` (new): the feeds live in the widget's Data ("Feeds", newline-joined addresses, at most 10). Each feed is fetched (HttpClient, 15 s, User-Agent Machitan/0.1 as the weather service) and read with XDocument: RSS 2.0 (`channel/item`) and Atom (`feed/entry`), newest first when dates exist, otherwise in feed order, up to 5 headlines per feed (its choice: 3/5/10). The fetches run in parallel; refresh on show, every 15 minutes, and after adding or removing. A headline is a HyperlinkButton that opens its link in the browser (Launcher.Start). The add row is in the widget itself: an address box and an Add button (Enter adds; only http/https, duplicates ignored). Each feed header has a remove X. A feed that cannot be read keeps its header (its address's host when it has no title) and says so under it; other feeds are unaffected. The log never sees the feed addresses or the headlines. `SettingsUi/SettingsWindow.xaml.cs`: the Privacy page's "What leaves this PC" card gains the RSS row. 300 DIP tall on the desktop.
+
+To check (Sam):
+1. Build.
+2. Add an RSS news widget: it says no feeds yet, with an address box below.
+3. Add a feed (e.g. a news site's RSS address): its headlines appear, newest first, with the feed's name above them.
+4. Click a headline: it opens in your browser.
+5. Add a bad address: that feed says it could not be read, and the others still show.
+6. Remove a feed with its X: it goes away. Close and reopen Machitan: the feeds are still there.
+7. Settings > Privacy: the "What leaves this PC" card says what RSS news fetches.
+
+### Photo gallery: choose images (2026-11-28, v093-33)
+
+Sam (Nov 28, 2026, 22:22 WITA): the photo gallery should also take pictures he chooses, not only a whole folder.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 4 new strings (en + id).
+
+- `Widgets/PhotoGalleryWidget.cs`: its choices (Customize) keep the folder controls and gain "Choose images" (a FileOpenPicker, several files at once, Pictures to start with, the same 8 extensions as the folder scan, owned by the widget's window) and "Clear chosen images", with a line saying how many pictures are chosen ("{0} pictures chosen"). The picked paths live in the widget's Data ("Images", newline-joined). While the list is not empty the gallery shows those pictures (one that is gone is skipped, and the count stays honest); otherwise the folder as before. When every picked picture is gone it says so.
+
+To check (Sam):
+1. Build.
+2. Add a Photo gallery, Customize, "Choose images": pick three pictures: it shows those three, and the count says 3.
+3. "Clear chosen images": it goes back to the folder.
+4. Delete one of the picked pictures (or rename it): the gallery skips it and the count drops by one.
+
+### RSS news: fixes and refresh (2026-11-28, v093-34)
+
+Sam (Nov 28, 2026, 22:22 WITA): his screenshot showed the RSS widget narrow, the feed-address box and the Add button overlapping, and "Headlines per feed" not working. Also: a "Show images" switch, a manual refresh button, automatic refresh, and no "Alignment" option on this widget.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 5 new strings (en + id).
+
+- `Widgets/RssNewsWidget.cs`: the real causes, found in the code and measured on the screenshot. Long headlines ran off the card because a HyperlinkButton with a text Content makes a TextBlock that never wraps; each headline is now a wrapping TextBlock inside the button. The address box overlapped the Add button because the row had no gap and the TextBox kept WinUI's default minimum width, so in a narrow card it could not shrink below it and drew under the button (the screenshot shows the two touching, no gap); the box now has `MinWidth = 0` and the row has a gap, so the box takes the free width and the button sizes to itself. "Headlines per feed" did nothing because the count was only used at fetch time while changing it only re-showed the headlines already fetched; changing it now re-fetches. The "Alignment" option is gone from this widget only (its left/centre choice is gone with it). A manual refresh button sits in the header (it re-fetches all feeds now). "Show images" (off by default) shows a small 48x48 thumbnail from the feed item's `media:thumbnail`, `media:content`, image enclosure or Atom image link when it has one (a picture that fails to load hides itself). Automatic refresh is on by default, every 15 minutes as before, with a choice of 5, 15, 30 or 60 minutes; the timer only runs while the widget is shown.
+
+To check (Sam):
+1. Build.
+2. Add an RSS news widget: the address box and the Add button sit side by side with a gap, in a narrow card too.
+3. Add a feed with long headlines: they wrap onto more lines instead of running off the edge.
+4. Customize: set "Headlines per feed" to 3, then to 10: the count per feed follows (it re-fetches).
+5. Customize: turn "Show images" on: headlines with a picture show a small thumbnail; turn it off: no thumbnails.
+6. The refresh button in the header: it fetches the feeds again now. Turn automatic refresh off: the 15-minute refresh stops.
+7. Customize: there is no "Alignment" option any more. Other widgets still have theirs.
+
+### System usage: bars and numbers (2026-11-28, v093-35)
+
+Sam (Nov 28, 2026, 22:22 WITA): his screenshot showed the stat bars as tiny dots; and the "xyz GB free" line should go, with the numbers after each percent instead.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. No new strings; 1 string removed (`WgSysFree`).
+
+- `Widgets/SystemUsageWidget.cs`: the bars were dots because the ProgressBar kept its default 4-DIP height and a low-contrast track, so on the dark card the track was invisible and only a few pixels of accent fill showed (the range and binding were right: 0 to 100, the percent as the value). The bars are now 8 DIP tall, with a visible track (the accent at 0x40 alpha) and the accent as the fill, and the percent column no longer has a fixed width. The "GB free" line is gone. After each percent the numbers show: CPU as current/max speed in GHz with one decimal, from WMI `Win32_Processor` `CurrentClockSpeed`/`MaxClockSpeed` ("6% - 0.4/5.0 GHz"); memory as used/total in GB with one decimal, from `Win32_OperatingSystem` ("85% - 13.6/16.0 GB"); disk as used/total in whole GB from DriveInfo, following the chosen drive ("61% - 312/512 GB"). A counter Windows cannot read shows "n/a".
+
+To check (Sam):
+1. Build.
+2. Add a System usage widget: three bars, clearly visible, with percents close to Task Manager's.
+3. Each row shows numbers after the percent: CPU in GHz, memory in GB, disk in GB for the chosen drive.
+4. Customize: pick another drive: the Disk row's numbers follow it. There is no "GB free" line any more.
+
+### Focus timer: a chime, and lengths you type (2026-11-28, v093-36)
+
+Sam (Nov 28, 2026, 22:22 WITA): the Focus timer should play an alarm sound when a phase ends, and take custom work and break times instead of the fixed choice lists.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages (the sound is a bundled file, not a package). No new settings. 1 new string (en + id); 1 string removed (`WgFocusMinutes`).
+
+- `Assets/chime.wav` (new): a short two-tone chime (E5 then A5, soft attack, fading out, 0.9 s, 16-bit PCM mono 22050 Hz), made with a script (no AI image or audio generation); `Machitan.csproj` lists it as Content, copied next to Machitan.exe like the icon.
+- `ViewModels/FocusTimerViewModel.cs`: a `PhaseEnded` event, raised in `Tick()` when a phase ends (work done or break done), after the next phase is set up. The ViewModel still never builds UI and never touches files or settings.
+- `Widgets/FocusTimerWidget.cs`: it listens for the event and plays the chime with a `MediaPlayer` (`ms-appx:///Assets/chime.wav`) when the "Play a sound when a phase ends" switch (Customize, on by default) is on. A missing or unreadable sound file only logs: the timer keeps working. The fixed work/break choice lists are gone; each length is now a number box (1 to 180 minutes, with spin buttons), saved as it changes (a changed length restarts the countdown at the work phase, the sessions done stay, as before).
+
+To check (Sam):
+1. Build.
+2. Add a Focus timer, start it, set the work length to 1 minute and wait: when the phase ends, a chime plays and it switches to Break.
+3. Customize: turn "Play a sound when a phase ends" off, run a 1-minute phase out: no chime.
+4. Customize: type 45 for work and 12 for break: it restarts at 45:00; typing 0 or 200 clamps to 1 or 180.
+5. The fixed 15/25/45/60 and 5/10/15 choices are gone.
+
+### Full-screen sidebar (2026-11-28, v093-37)
+
+Sam (Nov 28, 2026, 22:22 WITA): a way to open the widget panel (sidebar) in full screen.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 2 new strings (en + id).
+
+Fix (2026-11-29, Sam's report): full screen stopped short of the sidebar's edge, and could not be left. The strip was given back after the work area was measured, so the area left the strip out; and entering full screen never recorded the fullscreen rect, so the way back skipped its move. `Widgets/SidebarWindow.cs` (`ToggleFullscreen`): the strip is given back first, then the work area is measured; the fullscreen rect is recorded in `_shownAt`. Escape and the header button both leave it again.
+
+
+- `Widgets/SidebarWindow.cs`: the header gains a full-screen button (the 4th button, after the pin; glyph FullScreen `0xE740`, BackToWindow `0xE73F` when full screen). It fills the monitor's work area (the monitor the sidebar is on) and toggles back to where it was. The width follows the drag-width path, so the cards reflow (two columns once the panel is wide enough); the resize grip hides while full screen, and a docked sidebar gives its strip back so maximised windows can use the edge again. Escape leaves full screen (before the docked rule, which otherwise keeps Escape). While full screen, the 120 ms poll never auto-hides it and settings changes do not move it; a sidebar hidden while full screen forgets it, so the next show is at its normal size. `ToggleFromCommand()` (for Win+W, v093-38) lives here too.
+
+To check (Sam):
+1. Build.
+2. Open the sidebar, press the full-screen button: it fills the screen (not the taskbar's area) and the cards sit two side by side.
+3. Press Escape: it goes back to its old size and place. The button again does the same.
+4. Full screen, then dock/undock or change the sidebar's side in Settings: it stays full screen until you leave it.
+5. Full screen on a sliding (not docked) sidebar: the pointer leaving the screen's edge does not hide it.
+
+### Win+W opens the sidebar (2026-11-28, v093-38)
+
+Sam (Nov 28, 2026, 22:22 WITA): yes to the handoff note's open question, "should Win+W open the sidebar?".
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings, no new strings. Win+W is owned by Windows (Widgets), so it goes through the keyboard hook when Windows keeps it; if the hook ever is not active it is left to Windows.
+
+- `Shell/HotkeyActions.cs`: `KeyW = 0x57` and a `HotkeyDefinition("Win+W", "Win+W", User32.MOD_WIN, KeyW, host.ToggleSidebar, catchWhenWindowsOwnsIt: true)`, next to Win+N and Win+A, with the same doc-comment note. `RegisterHotKey` is tried first; on error 1409 with the hook active the chord lands in `CaughtByHook` (the hook path, like Win+N and Win+A); the service logs the summary. No `KeyboardService` change was needed.
+- `Shell/ShellHost.cs`: `ToggleSidebar()` calls the sidebar's `ToggleFromCommand()`: closed, it opens with the keyboard; open and docked, it comes forward; open and sliding, it hides. It does nothing when the sidebar is off or not started.
+- `Widgets/SidebarWindow.cs`: `ToggleFromCommand()` (see v093-37).
+
+To check (Sam):
+1. Build.
+2. Press Win+W: the sidebar opens. Press it again: it closes (sliding) or comes forward (docked).
+3. Press Win+W while Windows' Widgets panel would have opened: Machitan's sidebar opens instead, not Windows' panel.
+4. diagnostics.log: the hotkey summary says how Win+W was caught (registered, or caught in the hook).
+
+### First-run setup (2026-11-28, v093-39)
+
+Sam (Nov 28, 2026, 22:22 WITA): a short first-run setup flow, walking through the basics with real settings, and a way to visit it again from Settings.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages. No new settings (it only writes existing ones). 15 new strings (en + id).
+
+Liftup (2026-11-29, Sam's item 7): the titlebar shows Machitan's icon now (`Core/AppIcon.cs`, as the Settings window does), the window has Mica now, as the Settings window does (it was solid black; the solid fill is gone), the words are shorter, and there is a fourth page, Thank you, with a link to Machitan on GitHub (`Strings.OobeRepo`, opens in the browser). 3 new strings (en + id). Sam to check: the setup's titlebar icon, the window not black, the Thank you page and its link, Done on the last page.
+
+
+- `SettingsUi/OobeWindow.cs` (new): a plain code-built window, 560x480 DIP, centred on the bar monitor's work area, titled with `OobeTitle`. Three pages with Back, Next and Done: (1) Welcome (`OobeTitle` + `OobeWelcome`); (2) Look: theme (Dark, Light, Automatic) writing `Theme`, and taskbar mode (Segmented, Joined, Classic) writing `TaskbarMode`; (3) Weather and widgets: the weather place (Windows' place, or a place typed in with Find, mirroring Settings' place row, writing `WeatherUseManualPlace`, `WeatherPlaceName`, `WeatherLatitude`, `WeatherLongitude`) and a "Show the sidebar" switch writing `SidebarOn`, with a note about the sidebar. Every choice writes a real setting at once (through `Settings.Update`); nothing in it is fake.
+- `Config/SettingsStore.cs`: `IsFirstRun`, true only when `Load()` finds no settings file (defaults are written and saved, as before). Reloads from disk cannot set it (a missing file returns early there).
+- `Shell/ShellHost.cs`: at the end of `Start()`, after the desktop widgets, `if (Settings.IsFirstRun) ShowOobe();`. `ShowOobe()` keeps one window (re-activates it when already open) and never throws: a failure to show it only logs.
+- `SettingsUi/SettingsWindow.xaml.cs`: Settings > About gains a "Setup" section with a "Show setup again" button (with its note), calling `_host.ShowOobe`.
+
+To check (Sam):
+1. Build.
+2. Quit Machitan, rename `%AppData%\Machitan\settings.json` away (keep the copy), start Machitan: the setup window opens, centred, 560x480.
+3. Page 2: pick Light: the app goes light at once. Pick Classic for the taskbar mode: the bar changes.
+4. Page 3: type a city, press Find: it becomes the weather place. Turn "Show the sidebar" on: the sidebar appears.
+5. Done closes it. Settings > About > "Show setup again" opens it again. Quit and start again with the settings file back: no setup window.
+
+### Synced lyrics: never look up for some sources (2026-11-28, v093-40)
+
+Sam (Nov 28, 2026, 22:43 WITA): exclude some sites from the lyrics service, such as Reddit.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages. 1 new setting (`LyricsExcluded`, shipped as "reddit"). 2 new strings (en + id). This zip also carries the lyrics fix from the earlier lyrics-fix zip, so that zip is superseded: do not apply `machitan-lyrics-lastwave-v0.9.3.zip` after this one.
+
+- `Shell/LyricsService.cs`: this file is the fixed one from the lyrics-fix zip (LRCLIB's exact match first, `/api/get`; the title and artist cleaned the way LastWave does it; a length within 25 s, or 45 s within 18%, still counts), plus `IsExcluded(appName, title, artist, excluded)`: true when any entry (one per line, case-insensitive) is part of the playing app's name, the title or the artist.
+- `Config/ShellSettings.cs`, `Config/SettingsStore.cs`: the `LyricsExcluded` setting (one entry per line; default "reddit"), saved and read like the other string settings.
+- `Widgets/DynalandWindow.Lyrics.cs`, `Widgets/NowPlayingWidget.cs`: both `FollowLyrics` gates check the exclusion before anything is looked up, so an excluded source gets no LRCLIB request and no local .lrc fallback, in Dynaland and in the Now playing widget alike. Switching to an excluded source clears lyrics already showing; changing the list in Settings takes effect at once (both follow settings changes).
+- `SettingsUi/SettingsWindow.xaml.cs`: Settings > Dynaland, under the Synced lyrics switch, gains the exclusion list: a box, one entry per line, saved a moment after the last key (the sliders' debounce), and kept in step when settings.json is edited by hand while the box is not being typed in. The log never sees the list.
+
+To check (Sam):
+1. Build.
+2. Play a Reddit video (with Synced lyrics on): no lyrics appear in Dynaland's pill or player, and none in the Now playing widget; the title and artist still show, and play/pause still work.
+3. Play a real song: its lyrics still show as before.
+4. Settings > Dynaland: add a word from a song's title to the list: that song's lyrics stop showing. Take it out again: its lyrics come back.
+5. Settings > Dynaland: empty the list: nothing is excluded any more.
+
+## v0.9.4
+
+### To-do list widget (2026-11-29, v094-1)
+
+Sam (Nov 29, 2026): a to-do list widget; his ranking had it as nice-to-have, now it is wanted. Keep it simple: no drag reorder, no due dates.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages, no new settings. 5 new strings (en + id).
+
+Fix (2026-11-29): the tick did not build: `TextDecorations` is in `Windows.UI.Text`, not `Microsoft.UI.Text`, so the strike-through did not resolve. It is named in full now (`Widgets/TodoListWidget.cs`).
+
+
+- `Shell/WidgetStore.cs`: new kind `TodoList`, appended to `WidgetKinds.Known` (last in the Add menu).
+- `Widgets/WidgetViews.cs`: glyph 0xE9D5 (CheckList) and new cases in `Create`, `NameOf` and `GlyphOf`.
+- `Widgets/TodoListWidget.cs` (new): the tasks live in the widget's Data (key "Tasks", one per line, "[x] " done, "[ ] " not done). An add row on top (a box and an Add button; Enter adds), each task a row with a tick box and an X. Done tasks are struck through. An empty list says "No tasks yet. Add one above." The box keeps the keyboard after adding, and gets it when the widget is added.
+
+To check (Sam):
+1. Build.
+2. Add a To-do list: it says no tasks yet, with a box and an Add button.
+3. Type a task, Enter: it appears; type another and click Add: it appears too.
+4. Tick a task: it is struck through; untick it: the line comes back.
+5. Click a task's X: it goes away. Close and reopen Machitan: the tasks are still there.
+6. Add it from the sidebar's Add menu (last in the list) and drag it to the desktop and back.
+
+### Dynaland card previews, redrawn (2026-11-29, v094-2)
+
+Sam (Nov 29, 2026, a screenshot of Settings > Dynaland > Appearance): the card previews are wrong, and small and dark.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new strings.
+
+Fix (2026-11-29, Sam's screenshot and reference): the Default notch is a smooth scoop now (a straight top edge, sides sweeping down in one curve, a flat bottom), not a flat bottom with small rounded corners; and every Dynaland shape is 88 by 28, the island centred, so the three rows line up. `SettingsUi/SettingsWindow.xaml.cs` (`PreviewArt`, new `ScoopPath`). Delivered now; Sam to check: Settings > Dynaland > Appearance, the Default notch is the scoop and all shapes are the same height. Fix 5 (2026-11-29, Sam: 'even worse'): the first scoop's sides were nearly straight, so it read as a trapezoid. The curve is refitted to the reference's measured profile (flat bottom half the width, S-curve sides); rendered and checked against the reference here. Sam to check again: the Default notch is a smooth scoop now, clearly different from the Trapezoid. Fix 6 (2026-11-29, Sam's new reference + 'too tall, island should not be centred'): the Default notch is a tab, not a scoop (vertical sides, flat bottom with rounded corners, slight flare at the top, per the 133 by 65 reference crop); the scoop is gone, it was a misread. All Dynaland shapes are 88 by 20 now, not 28, and the Island pill floats near the top (8px gap) instead of sitting in the vertical centre. Rendered and checked against the new reference here. Sam to check: the Default notch is a tab, the shapes are shorter, the Island is near the top. Fix 7 (2026-11-29, Sam: 'not centered properly + looks weird', Trapezoid card): the shorter trapezoid's bottom-corner arcs used the slant end and the sharp corner as endpoints, so each arc bulged into a foot below the flat bottom and the shape sat off-centre. The arcs now use the true tangent points (6px back from each sharp corner). Rendered and checked here: clean quarter-rounds, no feet, centred. Sam to check: the Trapezoid card. Fix 8 (2026-11-29, Sam's new screenshot, still off-centre): the trapezoid figure started at x=20 while the tab starts at x=0, so the Path laid the geometry out shifted right. The figure now starts at x=0, the same shape, just re-based. Rendered and checked here: 88 wide at the top, 32 at the flat bottom, 20 tall, no feet. Sam to check: the Trapezoid card, centred. Fix 9 (2026-11-29, Sam: the Default card's shape is no longer the default, he wants that shape as the Trapezoid with a raised corner radius): the Trapezoid is redrawn to that shape (gentler slant, flat bottom about 49 wide, 20 tall) with the corner radius raised to 8. The Default stays the tab. Rendered and checked here against the screenshot. Sam to check: the Trapezoid card. Fix 10 (2026-11-29, Sam: 'it centered now, but have you seen the bulged corners? fix them'): the radius-8 arcs puffed the bottom corners out past the flat bottom. The corners are cubic Beziers now (same radius 8, same slant and flat bottom), which are fixed by their control points and cannot bulge. Rendered and checked here: the width tapers monotonically, no row wider than the one above, flat bottom 49 wide. Sam to check: the Trapezoid card, no bulge.
+
+
+- `SettingsUi/SettingsWindow.xaml.cs` (`PreviewArt`): the Dynaland shapes are drawn in a bright grey now (light on the dark card, dark on the light one), bigger, and true to the real shapes. Position: the pill hangs from the top edge (Top and Opposite the bar) or sits on the bottom edge (Bottom); Opposite the bar also shows the bar as a strip on the bottom edge. Shape: the notch hangs from the top edge, the island floats below it, both inside a screen outline now. Notch shape: the default notch hangs from the top edge, and the trapezoid is wider at the top with slanted sides and rounded bottom corners (a path, not a polygon). The cards stay 148 DIP wide, in centred rows.
+
+To check (Sam):
+1. Build.
+2. Settings > Dynaland > Appearance: the three Position cards show the pill at the top (Opposite the bar, with a strip at the bottom) or at the bottom, big enough to read on the dark card.
+3. The Shape cards: the notch hangs from the top edge of its frame, the island floats below it.
+4. The Notch shape cards: the trapezoid is wider at the top, with slanted sides and rounded bottom corners (not sharp, not caved in).
+5. Pick each card: the selection still follows (accent border), and the real Dynaland follows the pick.
+
+### RSS news: refresh in the header, and the WinPoin pictures (2026-11-29, v094-3)
+
+Sam (Nov 29, 2026, a screenshot of the RSS news widget): move the refresh button into the card header row, before the "..." button; and is it normal that no images show even after "Show images" is turned on?
+
+**Status: green (Sam's build and run, 2026-11-29).** No new strings. The answer to his question: yes, it is normal for WinPoin. The feed (https://winpoin.com/feed/, fetched live Nov 29, 2026: 10 items) carries no picture in any form: no media:thumbnail, no media:content, no enclosure, no picture in the item text, and no content:encoded. Its descriptions are plain text excerpts; the only picture in the whole feed is the channel logo. The widget reads every picture form a feed can carry, and toggling "Show images" does re-show the headlines already fetched (`ApplyOptions` calls `Show`), so there was nothing to fix in the parser. Getting WinPoin pictures would mean fetching each article page for its picture: a bigger follow-up, not built.
+
+- `Widgets/WidgetViews.cs`: a widget can offer an extra control for its header row (`HeaderAction`, null when it has none). `Widgets/SidebarWindow.cs` (`MakeCard`) and `Widgets/DesktopWidgetWindow.cs` put it before the "..." button, in a new column; without one the header is as before.
+- `Widgets/RssNewsWidget.cs`: the refresh button is that header action now (the same glyph and name), made fresh each time the host asks for it. The widget's own panel lost its refresh row, so it is the headlines and the add row only.
+
+To check (Sam):
+1. Build.
+2. Add an RSS news widget: the refresh button sits in the card header, before the "..." button, not in a row of its own below it. The same on the desktop.
+3. Click it: the feeds fetch again now.
+4. With "Show images" on, a feed that carries pictures shows thumbnails; WinPoin still shows none (its feed has none to show).
+
+### System usage: bars that fill the row, and no dash (2026-11-29, v094-4)
+
+Sam (Nov 29, 2026, a screenshot of the System usage widget): the bars are still dots, and take the dash out of "24% - 2,4/2,4 GHz".
+
+**Status: green (Sam's build and run, 2026-11-29).** No new strings.
+
+- Cause: the bars were still dots because the ProgressBar's track takes its width from the control's own Width, which the widget never set, so it stayed at its smallest size however wide its column was. The earlier fix (8 DIP tall, visible track) changed the height and the colours, never the width, so the dot stayed. Measured on Sam's screenshot: the whole bar, track and fill, is about 4 px wide, while the column has room.
+- `Widgets/SystemUsageWidget.cs`: each row is its label and its numbers on one line, with its bar below them, running the full width of the row. The bars are drawn, not a ProgressBar: a track Border that fills its row and a fill Border whose width is set from the track's measured width (re-set when the track is resized, so a sidebar drag or full screen keeps them right). The dash is gone: "24% 2,4/2,4 GHz".
+
+To check (Sam):
+1. Build.
+2. Add a System usage widget: three bars, each running the full width of its row, with percents close to Task Manager's.
+3. Each row shows its numbers after the percent with no dash: CPU in GHz, memory in GB, disk in GB.
+4. Drag the sidebar wider (or go full screen): the bars grow with the card.
+5. Customize: pick another drive: the Disk row's numbers follow it.
+
+### Focus timer: the chime plays, and it can be a sound you pick (2026-11-29, v094-5)
+
+Sam (Nov 29, 2026): the Focus timer's chime is silent; make it changeable.
+
+**Status: green (Sam's build and run, 2026-11-29).** No new packages. 4 new strings (en + id).
+
+Fix (2026-11-29, Sam's report): the chime replayed on a play press with no music app open. The chime's player answers the system's transport controls by default, so the press was routed to it. `Widgets/FocusTimerWidget.cs`: the player's command manager and media session are off, and its source is cleared when the chime ends.
+
+
+- Cause: the chime was played through the app's own address (`ms-appx:///Assets/chime.wav`), which an unpackaged app does not resolve, and the failure was never reported: `MediaSource.CreateFromUri` does not throw for it, and the MediaPlayer's failure arrives on its `MediaFailed` event, which nothing listened to. The file itself is fine: `Assets/chime.wav` is Content in the project, copied next to the exe on build. The phase event path is fine too (the ViewModel's `PhaseEnded`, the widget's subscription, the sound switch on by default).
+- `Widgets/FocusTimerWidget.cs`: the chime is now played from the file next to the exe (`Assets/chime.wav` under the exe's folder), with the app's address only as a fallback. A failure is written to diagnostics.log (no file names in it) instead of failing silently. Customize gains a sound row: "Choose a sound file" (a file picker for audio files, owned by the widget's window, as the gallery's picker is), a line saying "Bundled chime" or "Custom sound", and "Use bundled chime" to go back. The picked file is kept in the widget's Data (key "SoundFile"); a picked file that is gone falls back to the bundled chime.
+
+To check (Sam):
+1. Build.
+2. Add a Focus timer, start it, set the work length to 1 minute and wait: when the phase ends, the chime plays and it switches to Break.
+3. Customize: turn "Play a sound when a phase ends" off, run a 1-minute phase out: no chime.
+4. Customize: "Choose a sound file", pick an audio file: the line says "Custom sound". Run a 1-minute phase out: the picked sound plays.
+5. "Use bundled chime": the line says "Bundled chime" again, and the next phase end plays the bundled chime.
+6. If it is still silent: check diagnostics.log for "Focus timer: the phase chime did not play." and say so.
+
+### Per-app volume on the window previews (2026-11-29, v094-6)
+
+Sam (Nov 29, 2026, a Reddit idea): per-app volume control directly on the thumbnail previews, horizontal like KDE Plasma.
+
+**Status: delivered (2026-11-29). Sam to check.** No new strings (the slider reuses the volume string).
+
+- A window whose app is playing sound gets a volume row under its picture in the hover preview: a speaker, a horizontal slider (0 to 100) and the level as a percent. The row is only there when the window's process has an audio session on the default speakers; windows with no sound get no row, and the list-style previews are unchanged.
+- `Shell/AppAudio.cs` (new): finds a process's audio session through Core Audio (`IAudioSessionManager2` lists the sessions, `IAudioSessionControl2.GetProcessId` matches the process, `ISimpleAudioVolume` reads and sets the level). The interfaces are in `Interop/CoreAudio.cs`; the GUIDs and the vtable slots match the ones `Interop/DeviceActivity.cs` already uses for its recording check. A process with more than one session (a browser with several sounding tabs) is matched to the first one. Nothing here throws: a missing device or session is a hidden row, not an error.
+- `Flyouts/PreviewWindow.cs`: the card gains a third row (the volume row, 32 DIP with a 4 DIP gap) and the card is taller by that row when any shown window has sound, so the strip stays even. Dragging the slider sets that app's volume and clears its mute, so the change is heard. A tap on the volume row moves the slider instead of switching to the window. The volume is read when the preview opens; a window that starts or stops playing while the preview is open picks it up the next time the preview opens.
+
+Fix 1 (2026-11-29, Sam: 'volume row didn't showed down', on all apps, not just the browser): the session was matched by the window's process id only, and a browser plays sound from a separate audio-service process, so the row never showed for it. The match now also takes the app's executable (`WindowInfo.GetProcessIdentity`, the same helper the task list uses): same process id, or the same executable path. A miss is now written once per app to diagnostics.log (how many sessions the default device has, and which processes own them), so a still-missing row can be seen there. Sam to check: the row shows for a browser and for other sounding apps; if it still does not, the diagnostics.log line says what the lookup found.
+
+Fix 2 (2026-11-29, Sam's diagnostics.log: 6 sessions on the default device, all with process id 0): asking for the owning process through the IAudioSessionControl2 interface returned 0 for every session, so no session ever matched. `Shell/AppAudio.cs` now reads the session's state and owning process through the vtables directly (ComCall, the same path the microphone detection in `Interop/DeviceActivity.cs` uses), and the volume control is asked for by its own interface id. The diagnostic line now also shows each session's state (Active, Inactive, Expired), so a still-missing row can be seen there. Sam to check: the row shows for a sounding app; if it still does not, the diagnostics.log line says what the lookup found (and whether the sessions are active).
+
+To check (Sam):
+1. Build.
+2. Play sound in an app (a browser video, a music player), then hover its bar button: the preview card has a volume row under the picture, with the current level as a percent.
+3. Drag the slider: that app's volume changes (and it unmutes if it was muted). The other apps' volumes do not change.
+4. Hover an app that is not playing sound: its preview card has no volume row.
+5. Click on the volume row (not dragging): the window does not switch to the front; only the slider moves.
+6. The list-style previews (Settings > Taskbar > Show previews as > List) are unchanged.
+
+### Wheel on the sliders, and a mute button on the preview (2026-11-29, v094-7)
+
+Sam (Nov 29, 2026): the volume sliders on the thumbnail preview and in the action center, and the brightness slider in the action center, should move with the mouse wheel; and the speaker on the preview's volume row should be clickable to mute and unmute.
+
+**Status: delivered (2026-11-29). Sam to check.** No new strings (the mute button reuses the volume string).
+
+- `Flyouts/FlyoutWindow.cs`: a shared `EnableWheel` helper (one wheel notch moves a slider by 5, up to raise, down to lower; the wheel is marked handled so it does not also scroll the flyout). `Flyouts/QuickSettingsFlyout.cs` calls it in `MakeSlider`, so both the volume and the brightness sliders in the action center (Win+A) move with the wheel. `Flyouts/PreviewWindow.cs` calls it for the preview's volume slider.
+- `Flyouts/PreviewWindow.cs`: the speaker on the volume row is a button now (28 by 28, the same size as the close button). Click it once to mute that app, again to unmute it, the same as the action center's mute button: the speaker shows the muted glyph while muted and the slider dims to half, and dragging the slider unmutes. `Shell/AppAudio.cs` gains `SetMute` (sets the mute without changing the level). The mute state is read when the preview opens, so a muted app shows muted at once.
+
+To check (Sam):
+1. Build.
+2. Play sound in an app, hover its bar button, and scroll the wheel over the volume slider: the level moves by 5 per notch, up to raise, down to lower, and the app's volume changes.
+3. Open the action center (Win+A) and scroll the wheel over the volume slider and over the brightness slider: both move by 5 per notch.
+4. Click the speaker on the preview's volume row: the app mutes (the speaker shows muted, the slider dims). Click it again: the app unmutes.
+5. While muted, drag the preview's slider: the app unmutes and the level changes.
+
+### Wheel direction and step settings (2026-11-29, v094-8)
+
+Sam (Nov 29, 2026): the mouse-wheel sliders need a direction option and a step option, in Settings.
+
+**Status: delivered (2026-11-29). Sam to check.** 5 new strings, 811/811/811 in resx/id.resx/Designer.
+
+- `Config/ShellSettings.cs`: `WheelScrollReversed` (off by default: wheel up raises, wheel down lowers; on reverses it) and `WheelScrollStep` (default 5, kept between 1 and 20). `Flyouts/FlyoutWindow.cs`: `EnableWheel` now takes the settings and reads them when the wheel moves, so a change in Settings applies at once with no restart. `Flyouts/QuickSettingsFlyout.cs` and `Flyouts/PreviewWindow.cs` pass the current settings in, so the same direction and step apply to all three wheel sliders (preview volume, action center volume, action center brightness).
+- `SettingsUi/SettingsWindow.xaml.cs`: a "Mouse wheel" section at the end of Settings > Taskbar, with a "Reverse scroll direction" switch (note: scrolling up lowers the volume and brightness instead of raising them) and a "Step per scroll" slider from 1 to 20.
+
+To check (Sam):
+1. Build.
+2. Settings > Taskbar > Mouse wheel: turn on "Reverse scroll direction", then scroll the wheel over the preview's volume slider: up lowers, down raises. Turn it off again: up raises, down lowers.
+3. Set "Step per scroll" to 1, then scroll the wheel over a slider: the level moves by 1 per notch. Set it to 20: it moves by 20 per notch.
+4. The same direction and step apply to the action center's volume and brightness sliders (Win+A).
+
+### Update build choice, and the build detection fix (2026-11-29, v094-9)
+
+Sam (Nov 29, 2026): the update should let him choose the build (Full or Trimmed), and the detection should be fixed: just x64 or ARM64, and a Full install should be offered Trimmed for the update, since .NET 10 is installed, unless a new LTSC .NET build has landed.
+
+**Status: delivered (2026-11-29). Sam to check.** 5 new strings, 816/816/816 in resx/id.resx/Designer.
+
+- `Config/ShellSettings.cs`: `UpdateVariant` (Automatic, Full, Trimmed) and the `UpdateVariant` setting, Automatic by default. `SettingsUi/SettingsWindow.xaml.cs`: an "Update build" dropdown in Settings > About, in the Updates card (Automatic downloads Trimmed when .NET 10 is on this PC, Full when it is not; pick Full when a new .NET build has landed). Changing it takes effect at the next check (click "Check again", as with pre-releases).
+- `Shell/UpdateService.cs`: the offered installer is the chosen build now, not the installed edition. Automatic offers Trimmed when a .NET 10 runtime is on this PC, Full when it is not. A Full install does not put .NET on the PC by itself (it is bundled in the app's folder, and Setup wipes it when another edition installs), so the offer follows what is actually there: the same check the Trimmed installer's Setup makes (the registry's .NET InstallLocation, or the usual dotnet folder, holding a "shared\Microsoft.NETCore.App\10.*" folder), read once at start and written to diagnostics.log. The kind of PC is just x64 or ARM64, from the Machitan running now; the old pre-0.9.3 installer names without "-x64" are no longer matched. The "no installer" note names the installer being offered now (`ChosenPc`), not the installed copy.
+- `Shell/ShellHost.cs`: passes the variant setting into the update checks.
+
+To check (Sam):
+1. Build.
+2. Settings > About: the Updates card has an "Update build" dropdown (Automatic, Full, Trimmed).
+3. On a PC with .NET 10 installed (Visual Studio counts): Automatic offers the Trimmed installer. Pick Full, click "Check again": the offered installer is the Full one. Pick Trimmed, click "Check again": the Trimmed one.
+4. diagnostics.log at start has a line saying this copy's kind, whether .NET 10 is on this PC, and what Automatic offers.
+
+### Full-screen detection: browser F11 and the Snipping Tool (2026-11-29, v094-10)
+
+Sam (Nov 29, 2026, with a screenshot): full-screen detection does not always work. A browser in F11 (a web page with video, forced to full screen with F11) still showed the bar, the info line, Dynaland and the status ring. The Snipping Tool's capture overlay did the same (its screenshot has no Machitan element in it, as the shell's windows are left out of captures, but the elements still showed on screen).
+
+**Status: delivered (2026-11-29). Sam to check.** No new strings.
+
+- `Bar/BarWindow.xaml.cs` (`IsFrontWindowFullScreen`): a window counts as full-screen when it is in front, covers the whole screen the bar is on, and is a real app window. What changed: "maximised" no longer turns a window away (a full-screen window can report as maximised; a maximised window keeps its frame, so the check now turns a window away when it has a frame, a title bar or a resizable border, instead). Capture overlays are no longer turned away for taking no input or being a tool window (the Snipping Tool's capture overlay is one of those); only a click-through overlay still does not count. Machitan's own windows no longer count (the shell does not hide itself). The desktop, the system tray windows and the Explorer host window still do not count, and a window hidden by the system still does not count. The log line for a covering window that is not treated as full-screen (`DescribeWindow`) also shows the window's style now, so the reason can be seen in diagnostics.log.
+
+To check (Sam):
+1. Build.
+2. Press F11 in the browser: the bar, the info line, Dynaland and the status ring all step aside. Press F11 again: they come back.
+3. Open the Snipping Tool and start a snip: the bar, the info line, Dynaland and the status ring step aside while the capture overlay is up. Cancel or finish the snip: they come back.
+4. A maximised window (not full screen) still leaves the bar, the info line, Dynaland and the status ring on screen.
+5. If either case still shows them, send diagnostics.log: the "Window covering the screen came to the front, not treated as full-screen" line now shows the window's style, so the reason can be seen there.
+
+**Fix 1 (2026-11-29): the Snipping Tool still did not step the bar aside (Sam, Nov 29, 2026; F11 worked).** The first fix only looked at the front window, but a capture overlay sits on top of the screen without ever taking the focus, so the front window is the app underneath it. `Bar/BarWindow.xaml.cs`: the check now also walks the windows front to back (the first 16, via `WindowInfo.EnumerateTopLevel`) and takes the first one that covers the screen, so a topmost overlay counts too. The single-window check is now a shared `IsFullScreenWindow` helper, and the screen cover is checked first in it, so most windows are turned away after one rectangle read. **Status: delivered (2026-11-29). Sam to check.**
+
+To check (Sam, fix 1):
+1. Build.
+2. Open the Snipping Tool and start a snip: the bar, the info line, Dynaland and the status ring step aside while the capture overlay is up. Cancel or finish the snip: they come back.
+3. F11 in the browser still works as above, and a maximised window still leaves everything on screen.
+
+**Fix 2 (2026-11-29): the Snipping Tool still did not step the bar aside (Sam, Nov 29, 2026, with diagnostics.log).** The log showed the overlay is the front window after all, and why it was turned away: `SnippingTool.exe, window class XamlWindow, style 0x14C00000, extended style 0x00200188` — it keeps its frame style (WS_CAPTION, a title bar) without showing a title bar, and it is not maximised (no WS_MAXIMIZE, and the log line has no "maximised"). So "framed" alone turned it away wrongly. `Bar/BarWindow.xaml.cs` (`IsFullScreenWindow`): the check now turns a window away only when it is maximised and framed. A maximised window keeps its frame, so it still does not count; a full-screen window is borderless, and a capture overlay keeps its frame style without showing one, so both count now. The topmost walk from fix 1 stays (a capture overlay that never takes the focus still needs it). **Status: delivered (2026-11-29). Sam to check.**
+
+To check (Sam, fix 2):
+1. Build.
+2. Open the Snipping Tool and start a snip: the bar, the info line, Dynaland and the status ring step aside while the capture overlay is up. Cancel or finish the snip: they come back.
+3. F11 in the browser still works as above, and a maximised window still leaves everything on screen.
+
 ## Before v0.9.2 (history, short)
 
-The details are in `CHANGELOG-i1.md`, by date.
+The details are in `CHANGELOG-old.md`, by date.
 
 - 2026-11-20: the bar's and the top strip's AppBar messages are passed on to Explorer by `Shell/AppBarRelay.cs` (problems 1 and 2 below); tray catch-up for icons sent while another `Shell_TrayWnd` was in front; the tray box stays open under a right-clicked icon's menu; Peek at the desktop (off by default); previews use Windows' own peek (`Shell/LivePeek.cs`, dwmapi ordinal 113); own Start button pictures (off by default, `Bar/StartButtonPictures.cs`); Machitan's tray window carries Explorer's "TaskbandHWND" property (problem 3); animations (`Visuals/Motion.cs`; Settings > General > Turn off animations, and Windows' Animation effects, stop them all); Exit Machitan always last in Start's power menu; the installer (`build-installer.cmd`, `installer/Machitan.iss`, Inno Setup 7 or 6.3+; all-users install in Program Files; install and uninstall close a running Machitan through its exit signal `Local\Machitan_ExitRequest`; unsigned); the test windows removed; the Windows App SDK's AI parts out; Full and Trimmed installers (one AppId).
 - 2026-11-21: v0.9.0 tagged. The notification tray: a probe found that reading Windows' list works without app identity (live updates do not: polled, 1 s while Dynaland's general page is open, 4 s otherwise); `Shell/NotificationService.cs` (read, dismiss, clear one by one); pictures from Windows' notification database `wpndatabase.db` (`Shell/NotificationPictures.cs`, `Interop/WinSqlite.cs`, undocumented; Sam agreed).
@@ -856,7 +1244,7 @@ Last resort if it ever breaks again: the work area can be set with `SystemParame
 
 ## Open problem 3: tray icons of Traydio and the Traytober apps never reach Machitan
 
-**Cause found and fixed 2026-11-20, never confirmed by Sam.** Windows' taskbar list (ITaskbarList, explorerframe.dll) finds the taskbar's button list with `GetPropW(FindWindowW("Shell_TrayWnd"), "TaskbandHWND")`. Machitan's window had no such property, so the Windows App SDK's `AppWindow.IsShownInSwitchers` threw "Not implemented. SetShownInSwitchers failed." in WinUIEx's `TrayIcon` constructor (Traydio's own log), before the icon was added. Machitan now copies Explorer's value onto its window (`TrayIconService.MirrorTaskband`). If another app breaks while Machitan's window is first, look at what it reads from the first `Shell_TrayWnd` window: Explorer's carries more properties (TaskbarMonitor, TaskbarDPI_*, IsAutoHideEnabled, TaskbarVisible, OleDropTargetInterface...), listed in `CHANGELOG-i1.md` (2026-11-20).
+**Cause found and fixed 2026-11-20, never confirmed by Sam.** Windows' taskbar list (ITaskbarList, explorerframe.dll) finds the taskbar's button list with `GetPropW(FindWindowW("Shell_TrayWnd"), "TaskbandHWND")`. Machitan's window had no such property, so the Windows App SDK's `AppWindow.IsShownInSwitchers` threw "Not implemented. SetShownInSwitchers failed." in WinUIEx's `TrayIcon` constructor (Traydio's own log), before the icon was added. Machitan now copies Explorer's value onto its window (`TrayIconService.MirrorTaskband`). If another app breaks while Machitan's window is first, look at what it reads from the first `Shell_TrayWnd` window: Explorer's carries more properties (TaskbarMonitor, TaskbarDPI_*, IsAutoHideEnabled, TaskbarVisible, OleDropTargetInterface...), listed in `CHANGELOG-old.md` (2026-11-20).
 
 How it was found: Traydio (Trdo, full-trust packaged WinUI 3, WinUIEx TrayIcon) started twice while the tray receiver ran and nothing from it reached Machitan. `Shell_NotifyIconW` on build 26300 is plain: `FindWindowW("Shell_TrayWnd")`, then `SendMessageTimeoutW`. A first guess (Explorer's window in front for a moment as the app started) was wrong: Machitan logs each such moment ("another "Shell_TrayWnd" window (...) was in front") and asks apps started in the last minute again 1.5 s later, and none showed. A log line for the first message from each new program ("Tray: first message from <program> after the first look") showed nothing at all from Trdo.exe, started fresh and asked directly. Rights are not the cause (runFullTrust). If it is still broken after the property fix: with Sam's go-ahead, attach a debugging tool (Frida is installed on Sam's PC and reachable through the rea tools) to Trdo.exe and log `Shell_NotifyIconW`, `FindWindowW("Shell_TrayWnd")` (which window it returns) and `SendMessageTimeoutW` (WM_COPYDATA, its result and last error). Without the go-ahead: start Traydio while Machitan runs, exit Machitan, and see whether Windows' own tray shows it.
 

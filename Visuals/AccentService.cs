@@ -2,7 +2,6 @@ using System;
 using System.Globalization;
 using Machitan.Config;
 using Machitan.Core;
-using Machitan.Interop;
 using Microsoft.UI.Dispatching;
 using Windows.UI.ViewManagement;
 using Color = Windows.UI.Color;
@@ -10,32 +9,23 @@ using Color = Windows.UI.Color;
 namespace Machitan.Visuals;
 
 /// <summary>
-/// Machitan's accent colour (spec, Batch 7). By default it follows the wallpaper: the picture
-/// Windows shows on the main screen is read natively (WallpaperSampler, the same file and
-/// settings the status ring uses) and its strongest colour is taken, lightened enough to read
-/// on dark surfaces (the same pick as Dynaland's track colour). When the wallpaper has no real
-/// colour (black and white, grey), cannot be read, or the user chose so in Settings, it is
-/// Windows' own accent colour. Follows wallpaper changes and Windows' accent changes.
-/// <see cref="Changed"/> is raised on the UI thread.
+/// Machitan's accent colour (spec, Batch 7; reworked in 0.9.3). Automatic is Windows' own
+/// accent colour; Custom is a colour the user picks in Settings. Follows Windows' accent
+/// changes. <see cref="Changed"/> is raised on the UI thread.
 /// </summary>
 internal sealed class AccentService : IDisposable
 {
     private readonly DispatcherQueue _queue;
     private readonly UISettings _ui = new();
-    private readonly WallpaperWatcher _watcher;
     private AccentSource _source;
-    private Color? _wallpaperAccent;
-    private string _wallpaperNote = "not read yet";
+    private Color? _custom;
     private string _lastLogged = string.Empty;
-    private int _generation;
     private bool _started;
     private bool _disposed;
 
     internal AccentService(DispatcherQueue queue)
     {
         _queue = queue;
-        _watcher = new WallpaperWatcher(queue);
-        _watcher.Changed += _ => ReadWallpaper();
         _ui.ColorValuesChanged += OnWindowsColours;
         Current = WindowsAccent();
     }
@@ -46,7 +36,7 @@ internal sealed class AccentService : IDisposable
     /// <summary>The accent colour now.</summary>
     internal Color Current { get; private set; }
 
-    /// <summary>Starts following the wallpaper (UI thread).</summary>
+    /// <summary>Starts following Windows' accent colour (UI thread).</summary>
     internal void Start(AccentSource source)
     {
         if (_started || _disposed)
@@ -56,8 +46,7 @@ internal sealed class AccentService : IDisposable
 
         _started = true;
         _source = source;
-        _watcher.Start();
-        ReadWallpaper();
+        Recompute();
     }
 
     /// <summary>The setting changed (UI thread).</summary>
@@ -72,6 +61,24 @@ internal sealed class AccentService : IDisposable
         Recompute();
     }
 
+    /// <summary>The custom colour changed (UI thread): "#RRGGBB", or empty for none.</summary>
+    internal void SetCustomColor(string hex)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        Color? colour = TryParseHex(hex, out Color parsed) ? parsed : null;
+        if (colour.Equals(_custom))
+        {
+            return;
+        }
+
+        _custom = colour;
+        Recompute();
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -81,48 +88,12 @@ internal sealed class AccentService : IDisposable
 
         _disposed = true;
         _ui.ColorValuesChanged -= OnWindowsColours;
-        _watcher.Dispose();
     }
 
     private void OnWindowsColours(UISettings sender, object args)
     {
         // Raised on a background thread.
         _queue.TryEnqueue(Recompute);
-    }
-
-    private async void ReadWallpaper()
-    {
-        int generation = ++_generation;
-        Color? accent = null;
-        string note;
-        try
-        {
-            // The main screen (no window: Windows answers with the primary monitor).
-            User32.TryGetMonitorRect(0, out RECT primary);
-            WallpaperSampler? sampler = await WallpaperSampler.LoadAsync(primary);
-            if (sampler is null)
-            {
-                note = "the wallpaper could not be read";
-            }
-            else
-            {
-                accent = sampler.Accent();
-                note = accent is null ? "the wallpaper (" + sampler.Kind + ") has no real colour" : sampler.Kind;
-            }
-        }
-        catch (Exception ex)
-        {
-            note = "reading the wallpaper failed (" + ex.GetType().Name + ")";
-        }
-
-        if (_disposed || generation != _generation)
-        {
-            return;
-        }
-
-        _wallpaperAccent = accent;
-        _wallpaperNote = note;
-        Recompute();
     }
 
     private void Recompute()
@@ -134,16 +105,16 @@ internal sealed class AccentService : IDisposable
 
         Color colour;
         string origin;
-        if (_source == AccentSource.Wallpaper && _wallpaperAccent is Color wallpaper)
+        if (_source == AccentSource.Custom && _custom is Color custom)
         {
-            colour = wallpaper;
-            origin = "the wallpaper, " + _wallpaperNote;
+            colour = custom;
+            origin = "the custom colour, as chosen in Settings";
         }
         else
         {
             colour = WindowsAccent();
-            origin = _source == AccentSource.Wallpaper
-                ? "Windows' accent colour, as " + _wallpaperNote
+            origin = _source == AccentSource.Custom
+                ? "Windows' accent colour, as no custom colour is chosen"
                 : "Windows' accent colour, as chosen in Settings";
         }
 
@@ -161,6 +132,25 @@ internal sealed class AccentService : IDisposable
             Current = colour;
             Changed?.Invoke();
         }
+    }
+
+    /// <summary>"#RRGGBB" as a colour, or false.</summary>
+    internal static bool TryParseHex(string? hex, out Color colour)
+    {
+        colour = default;
+        string clean = (hex ?? string.Empty).Trim();
+        if (clean.Length != 7 || clean[0] != '#')
+        {
+            return false;
+        }
+
+        if (!int.TryParse(clean.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int rgb))
+        {
+            return false;
+        }
+
+        colour = Microsoft.UI.ColorHelper.FromArgb(255, (byte)((rgb >> 16) & 0xFF), (byte)((rgb >> 8) & 0xFF), (byte)(rgb & 0xFF));
+        return true;
     }
 
     private Color WindowsAccent()

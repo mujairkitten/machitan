@@ -36,6 +36,17 @@ public enum PreviewStyle
     List = 1,
 }
 
+/// <summary>
+/// Which installer an update downloads: Automatic (Trimmed when .NET 10 is on this PC, Full
+/// when it is not), or a fixed Full or Trimmed.
+/// </summary>
+public enum UpdateVariant
+{
+    Automatic = 0,
+    Full = 1,
+    Trimmed = 2,
+}
+
 public enum DockEdge
 {
     Bottom = 0,
@@ -114,11 +125,11 @@ public enum StripCoverColour
 /// <summary>Where Machitan's accent colour comes from.</summary>
 public enum AccentSource
 {
-    /// <summary>The wallpaper's strongest colour (the spec's default).</summary>
-    Wallpaper = 0,
+    /// <summary>Windows' current accent colour.</summary>
+    Automatic = 0,
 
-    /// <summary>Windows' own accent colour.</summary>
-    WindowsAccent = 1,
+    /// <summary>A colour the user picks, kept in AccentCustomColor. 1 was WindowsAccent, which now means Automatic.</summary>
+    Custom = 2,
 }
 
 /// <summary>
@@ -143,6 +154,15 @@ public sealed record ShellSettings
 
     /// <summary>Window previews on the bar: live pictures (default) or a list of titles.</summary>
     public PreviewStyle PreviewStyle { get; set; } = PreviewStyle.Thumbnails;
+
+    public const int MinWheelScrollStep = 1;
+    public const int MaxWheelScrollStep = 20;
+
+    /// <summary>Reverse the mouse wheel on the volume and brightness sliders: scrolling up lowers, scrolling down raises. Off by default.</summary>
+    public bool WheelScrollReversed { get; set; }
+
+    /// <summary>How much one mouse-wheel notch moves a volume or brightness slider, 1 to 20. Default 5.</summary>
+    public int WheelScrollStep { get; set; } = 5;
 
     public DockEdge DockEdge { get; set; } = DockEdge.Bottom;
 
@@ -242,6 +262,13 @@ public sealed record ShellSettings
     /// </summary>
     public bool DynalandNotifications { get; set; } = true;
 
+    /// <summary>
+    /// Notification pictures may be fetched from the web (Settings > Privacy). Off by default: a
+    /// remote picture tells its server the notification was shown. Local and packaged pictures
+    /// are unaffected.
+    /// </summary>
+    public bool AllowRemoteNotificationPictures { get; set; }
+
     /// <summary>The charger plugged in or out shows on Dynaland's pill (v0.9.3; Sam asked for it).</summary>
     public bool DynalandCharging { get; set; } = true;
 
@@ -253,6 +280,13 @@ public sealed record ShellSettings
     /// it). Off by default: each song's title, artist and length are sent to lrclib.net.
     /// </summary>
     public bool DynalandLyrics { get; set; }
+
+    /// <summary>
+    /// Synced lyrics are never looked up for these (v0.9.3, Sam asked for it): one entry per
+    /// line, matched case-insensitively against the playing app, the title and the artist.
+    /// Shipped with "reddit".
+    /// </summary>
+    public string LyricsExcluded { get; set; } = "reddit";
 
     /// <summary>The widget sidebar (v0.9.3; Sam asked for it, 2026-11-26). Off by default.</summary>
     public bool SidebarOn { get; set; }
@@ -328,8 +362,11 @@ public sealed record ShellSettings
     /// <summary>Manual transparency of the status ring's background, in percent: 0 (solid) to 100 (none).</summary>
     public int DuoRingTransparency { get; set; } = 60;
 
-    /// <summary>Machitan's accent colour: from the wallpaper (spec) or Windows' own.</summary>
-    public AccentSource AccentSource { get; set; } = AccentSource.Wallpaper;
+    /// <summary>Machitan's accent colour: Windows' current accent colour (Automatic), or a colour the user picks (Custom).</summary>
+    public AccentSource AccentSource { get; set; } = AccentSource.Automatic;
+
+    /// <summary>The custom accent colour, "#RRGGBB"; empty for none (Windows' accent colour is used then).</summary>
+    public string AccentCustomColor { get; set; } = string.Empty;
 
     public const int MinWidgetSize = 75;
     public const int MaxWidgetSize = 150;
@@ -403,6 +440,13 @@ public sealed record ShellSettings
 
     /// <summary>Whether pre-releases are offered now: the choice, or the default while there is none.</summary>
     public bool OfferPreReleasesNow => OfferPreReleasesChosen ? OfferPreReleases : PreReleasesByDefault;
+
+    /// <summary>
+    /// Settings > About: which installer an update downloads. Automatic picks Trimmed when
+    /// .NET 10 is on this PC (the Trimmed installer needs it there), Full when it is not; pick
+    /// Full when a new .NET build has landed.
+    /// </summary>
+    public UpdateVariant UpdateVariant { get; set; } = UpdateVariant.Automatic;
 
     /// <summary>Calendar flyout (Win+N): show seconds on its clock.</summary>
     public bool CalendarShowSeconds { get; set; }
@@ -567,6 +611,26 @@ public sealed record ShellSettings
         return ids;
     }
 
+    /// <summary>A custom accent colour as kept: "#RRGGBB", or empty when it is not one.</summary>
+    private static string CleanAccentColor(string? color)
+    {
+        string clean = (color ?? string.Empty).Trim();
+        if (clean.Length != 7 || clean[0] != '#')
+        {
+            return string.Empty;
+        }
+
+        for (int i = 1; i < clean.Length; i++)
+        {
+            if (!Uri.IsHexDigit(clean[i]))
+            {
+                return string.Empty;
+            }
+        }
+
+        return clean.ToUpperInvariant();
+    }
+
     /// <summary>A picture path as kept: trimmed; empty when missing, too long or not a full path.</summary>
     private static string CleanPicturePath(string? path)
     {
@@ -599,6 +663,12 @@ public sealed record ShellSettings
 
         if (!Enum.IsDefined(TaskbarMode))
         {
+            TaskbarMode = TaskbarMode.Segmented;
+        }
+
+        if (TaskbarMode == TaskbarMode.Compact)
+        {
+            // Compact was offered in Settings and then removed: it was never built, so it shows as Segmented.
             TaskbarMode = TaskbarMode.Segmented;
         }
 
@@ -676,8 +746,11 @@ public sealed record ShellSettings
 
         if (!Enum.IsDefined(AccentSource))
         {
-            AccentSource = AccentSource.Wallpaper;
+            // Old files named Wallpaper or WindowsAccent here; both now mean Automatic.
+            AccentSource = AccentSource.Automatic;
         }
+
+        AccentCustomColor = CleanAccentColor(AccentCustomColor);
 
         InfoLineSize = Math.Clamp(InfoLineSize, MinWidgetSize, MaxWidgetSize);
         DuoRingSize = Math.Clamp(DuoRingSize, MinWidgetSize, MaxWidgetSize);

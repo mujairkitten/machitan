@@ -128,6 +128,7 @@ public sealed partial class DesktopWidgetWindow : FlyoutWindow
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(icon);
         Grid.SetColumn(name, 1);
         header.Children.Add(name);
@@ -140,6 +141,15 @@ public sealed partial class DesktopWidgetWindow : FlyoutWindow
         header.PointerCaptureLost += (_, _) => EndDrag(letGo: false);
 
         FrameworkElement content = view.Build();
+        view.SetOwnerHwnd(Hwnd);
+        FrameworkElement? action = view.HeaderAction();
+        if (action is not null)
+        {
+            Grid.SetColumn(action, 2);
+            header.Children.Add(action);
+            Grid.SetColumn(_more, 3);
+        }
+
         content.VerticalAlignment = VerticalAlignment.Stretch;
         view.SetFixedHeight(true);
         var card = new Grid { RowSpacing = 6, Padding = new Thickness(CardPadDip, 4, 6, CardPadDip) };

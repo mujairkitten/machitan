@@ -21,6 +21,11 @@ internal abstract class WidgetView
     private const int ClockGlyph = 0xE917;
     private const int WeatherGlyph = 0xE753;
     private const int MusicGlyph = 0xEC4F;
+    private const int TimerGlyph = 0xE916;
+    private const int SpeedGlyph = 0xE9D9;
+    private const int PicturesGlyph = 0xE8B9;
+    private const int RssGlyph = 0xE8C4;
+    private const int TodoGlyph = 0xE9D5;
     private const int UnknownGlyph = 0xE74C;
 
     private protected WidgetView(ShellHost host, WidgetItem item)
@@ -45,6 +50,15 @@ internal abstract class WidgetView
 
     private protected ShellHost Host { get; }
 
+    /// <summary>The window handle of the window this widget is shown in (the sidebar, or its own desktop window). 0 until a host sets it; pickers need one.</summary>
+    internal nint OwnerHwnd { get; private set; }
+
+    /// <summary>Called by the hosting window after Build: this widget now lives in that window.</summary>
+    internal void SetOwnerHwnd(nint hwnd)
+    {
+        OwnerHwnd = hwnd;
+    }
+
     /// <summary>A view for the widget, or null for a kind this version does not have.</summary>
     internal static WidgetView? Create(ShellHost host, WidgetItem item)
     {
@@ -55,6 +69,11 @@ internal abstract class WidgetView
             WidgetKinds.Clock => new ClockWidget(host, item),
             WidgetKinds.Weather => new WeatherWidget(host, item),
             WidgetKinds.NowPlaying => new NowPlayingWidget(host, item),
+            WidgetKinds.FocusTimer => new FocusTimerWidget(host, item),
+            WidgetKinds.SystemUsage => new SystemUsageWidget(host, item),
+            WidgetKinds.PhotoGallery => new PhotoGalleryWidget(host, item),
+            WidgetKinds.Rss => new RssNewsWidget(host, item),
+            WidgetKinds.TodoList => new TodoListWidget(host, item),
             _ => null,
         };
     }
@@ -69,6 +88,11 @@ internal abstract class WidgetView
             WidgetKinds.Clock => Strings.WgClock,
             WidgetKinds.Weather => Strings.WgWeather,
             WidgetKinds.NowPlaying => Strings.WgNowPlaying,
+            WidgetKinds.FocusTimer => Strings.WgFocusTimer,
+            WidgetKinds.SystemUsage => Strings.WgSystemUsage,
+            WidgetKinds.PhotoGallery => Strings.WgPhotoGallery,
+            WidgetKinds.Rss => Strings.WgRss,
+            WidgetKinds.TodoList => Strings.WgTodo,
             _ => kind,
         };
     }
@@ -82,9 +106,17 @@ internal abstract class WidgetView
             WidgetKinds.Clock => ClockGlyph,
             WidgetKinds.Weather => WeatherGlyph,
             WidgetKinds.NowPlaying => MusicGlyph,
+            WidgetKinds.FocusTimer => TimerGlyph,
+            WidgetKinds.SystemUsage => SpeedGlyph,
+            WidgetKinds.PhotoGallery => PicturesGlyph,
+            WidgetKinds.Rss => RssGlyph,
+            WidgetKinds.TodoList => TodoGlyph,
             _ => UnknownGlyph,
         };
     }
+
+    /// <summary>An extra control for the card's header row, before the "..." button (null: none). Made fresh each time it is called; the host puts it in its header.</summary>
+    internal virtual FrameworkElement? HeaderAction() => null;
 
     /// <summary>Makes the widget's content (once).</summary>
     internal abstract FrameworkElement Build();

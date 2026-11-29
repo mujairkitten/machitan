@@ -17,6 +17,21 @@
         Padding="4"
         Background="Transparent"
         KeyDown="OnRootKeyDown">
+        <!--
+            The list rows keep their own look: the containers add no hover fill of their own,
+            and no padding or minimum height, so a ListView row looks like the StackPanel row did.
+            (Window has no Resources property in WinUI 3, so these live on the root grid.)
+        -->
+        <Grid.Resources>
+            <SolidColorBrush x:Key="ListViewItemBackgroundPointerOver" Color="Transparent" />
+            <SolidColorBrush x:Key="ListViewItemBackgroundPressed" Color="Transparent" />
+            <Style x:Key="PlainRowContainer" TargetType="ListViewItem">
+                <Setter Property="MinHeight" Value="0" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Margin" Value="0,0,0,2" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+        </Grid.Resources>
         <Grid x:Name="Layout" ColumnSpacing="8" RowSpacing="8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="376" />
@@ -40,12 +55,11 @@
                         x:Name="UserButton"
                         Padding="6,4,12,4"
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="Account settings"
+                        AutomationProperties.AutomationId="StartUserButton"
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OnUserClicked"
-                        CornerRadius="10"
-                        ToolTipService.ToolTip="Account settings">
+                        CornerRadius="10">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <PersonPicture
                                 x:Name="Avatar"
@@ -54,8 +68,8 @@
                             <TextBlock
                                 x:Name="UserName"
                                 VerticalAlignment="Center"
-                                FontSize="18"
                                 FontWeight="SemiBold"
+                                Style="{StaticResource SubtitleTextBlockStyle}"
                                 TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
@@ -81,12 +95,11 @@
                         Height="32"
                         Padding="0"
                         VerticalAlignment="Center"
-                        AutomationProperties.Name="Power"
+                        AutomationProperties.AutomationId="StartPowerButton"
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OnPowerClicked"
-                        CornerRadius="8"
-                        ToolTipService.ToolTip="Power">
+                        CornerRadius="{ThemeResource OverlayCornerRadius}">
                         <FontIcon
                             FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
                             FontSize="16"
@@ -122,9 +135,8 @@
                             x:Name="SearchInput"
                             Grid.Column="1"
                             VerticalAlignment="Center"
-                            AutomationProperties.Name="Search apps, or type files: to search files"
+                            AutomationProperties.AutomationId="StartSearchInput"
                             KeyDown="OnSearchKeyDown"
-                            PlaceholderText="Search apps (files: for files)"
                             TextChanged="OnSearchTextChanged" />
                     </Grid>
                 </Grid>
@@ -144,10 +156,9 @@
                             x:Name="PinnedHeader"
                             Margin="4,0,0,0"
                             CharacterSpacing="60"
-                            FontSize="12"
                             FontWeight="SemiBold"
                             Opacity="0.75"
-                            Text="PINNED"
+                            Style="{StaticResource CaptionTextBlockStyle}"
                             Visibility="Collapsed" />
                         <ScrollViewer
                             x:Name="PinnedScroller"
@@ -175,6 +186,11 @@
                             Visibility="Collapsed" />
                     </Grid>
                     <Grid x:Name="PreviewHost" Visibility="Collapsed" />
+                    <!--  One folder's apps: the folder view takes the pinned box's place while it is open.  -->
+                    <Grid
+                        x:Name="FolderView"
+                        Padding="12"
+                        Visibility="Collapsed" />
                 </Grid>
             </Grid>
 
@@ -187,30 +203,36 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock
                         x:Name="AppsHeader"
                         Margin="8,0,0,0"
                         CharacterSpacing="60"
-                        FontSize="12"
                         FontWeight="SemiBold"
                         Opacity="0.75"
-                        Text="ALL APPS" />
-                    <ScrollViewer
-                        x:Name="AppsScroller"
+                        Style="{StaticResource CaptionTextBlockStyle}" />
+                    <!--
+                        One scrolling list for Most used + All apps (or the ranked search
+                        results); a second one for file results. Both virtualize: only the
+                        rows on screen stay in the visual tree. No ScrollViewer around them:
+                        each ListView scrolls by itself.
+                    -->
+                    <ListView
+                        x:Name="AppsList"
                         Grid.Row="1"
-                        HorizontalScrollBarVisibility="Disabled"
-                        HorizontalScrollMode="Disabled"
-                        VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
-                            <StackPanel x:Name="MostUsedHost" Visibility="Collapsed" />
-                            <StackPanel x:Name="AppsPanel" Spacing="2" />
-                            <StackPanel
-                                x:Name="FilesPanel"
-                                Spacing="2"
-                                Visibility="Collapsed" />
-                        </StackPanel>
-                    </ScrollViewer>
+                        AutomationProperties.AutomationId="StartAppsList"
+                        IsItemClickEnabled="False"
+                        ItemContainerStyle="{StaticResource PlainRowContainer}"
+                        SelectionMode="None" />
+                    <ListView
+                        x:Name="FilesList"
+                        Grid.Row="1"
+                        AutomationProperties.AutomationId="StartFilesList"
+                        IsItemClickEnabled="False"
+                        ItemContainerStyle="{StaticResource PlainRowContainer}"
+                        SelectionMode="None"
+                        Visibility="Collapsed" />
                     <Grid
                         x:Name="LetterGrid"
                         Grid.Row="1"
@@ -218,9 +240,35 @@
                         ColumnSpacing="4"
                         RowSpacing="4"
                         Visibility="Collapsed" />
-                    <TextBlock
-                        x:Name="AppsEmpty"
+                    <StackPanel
+                        x:Name="AppsEmptyPanel"
                         Grid.Row="1"
+                        Margin="8,0,4,0"
+                        Visibility="Collapsed">
+                        <TextBlock
+                            x:Name="AppsEmpty"
+                            Opacity="0.7"
+                            TextWrapping="Wrap" />
+                        <!--  Shown only when an app search found nothing: one click searches files for the same words.  -->
+                        <Button
+                            x:Name="SearchFilesAction"
+                            Margin="0,8,0,0"
+                            Padding="8,6,8,6"
+                            HorizontalAlignment="Left"
+                            AutomationProperties.AutomationId="StartSearchFilesAction"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnSearchFilesActionClicked"
+                            Visibility="Collapsed">
+                            <TextBlock
+                                x:Name="SearchFilesActionText"
+                                TextTrimming="CharacterEllipsis" />
+                        </Button>
+                    </StackPanel>
+                    <!--  Shown only when a file search stopped early at its time limit.  -->
+                    <TextBlock
+                        x:Name="FilesTimedOutNote"
+                        Grid.Row="2"
                         Margin="8,0,4,0"
                         Opacity="0.7"
                         TextWrapping="Wrap"

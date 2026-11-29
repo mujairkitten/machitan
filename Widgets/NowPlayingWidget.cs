@@ -519,11 +519,12 @@ internal sealed class NowPlayingWidget : WidgetView
 
     // ---------------------------------------------------------------- lyrics
 
-    /// <summary>A new song is looked up once (Synced lyrics on, and the app reports a place in the song); otherwise the lyrics go.</summary>
+    /// <summary>A new song is looked up once (Synced lyrics on, and the app reports a place in the song); otherwise the lyrics go. A source on the exclusion list (Settings > Dynaland) is never looked up.</summary>
     private void FollowLyrics(MediaSnapshot media)
     {
         bool wanted = Host.Settings.Current.DynalandLyrics && OptionOn(LyricsKey, fallback: true)
-            && media.HasMedia && media.HasTimeline && media.Title.Length > 0;
+            && media.HasMedia && media.HasTimeline && media.Title.Length > 0
+            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, Host.Settings.Current.LyricsExcluded);
         if (!wanted)
         {
             if (_lyricsKey.Length > 0 || _lyrics is not null)

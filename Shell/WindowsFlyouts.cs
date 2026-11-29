@@ -26,7 +26,7 @@ namespace Machitan.Shell;
 ///   show is logged once and left alone). Wherever it is: it may show before it reaches its place.
 ///   It is caught when Windows shows or uncloaks it, when it moves or changes size while on
 ///   screen, and, should both be missed, by a check four times a second (part 5b missed some
-///   popups on Sam's PC; the lines marked "(test)" in diagnostics.log say which of these caught each).
+///   popups on Sam's PC).
 ///
 /// Nothing is lost: each hide must be confirmed by what Dynaland shows. The flyout, by a
 /// volume or brightness change shortly before or after (else it was some other flyout, such
@@ -79,9 +79,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
     /// </summary>
     private const long RepeatMs = 12000;
 
-    /// <summary>At most this many "(test)" lines a run (v0.9.3 test build; removed once popups are caught every time).</summary>
-    private const int MaxTestLines = 80;
-
     private static readonly string[] PopupTitles = { "New notification" };
     private static readonly string[] ShellPrograms = { "shellexperiencehost.exe", "shellhost.exe" };
 
@@ -111,8 +108,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
     private long _levelChangedAt = -LevelBeforeMs;
     private bool _levelNoted;
     private bool _popupNoted;
-    private int _testLines;
-
     internal WindowsFlyouts(DispatcherQueue queue)
     {
         _timer = queue.CreateTimer();
@@ -247,10 +242,10 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
             switch (eventType)
             {
                 case EventObjectShow:
-                    flyouts.OnShown(hwnd, "shown");
+                    flyouts.OnShown(hwnd);
                     break;
                 case EventObjectUncloaked:
-                    flyouts.OnShown(hwnd, "uncloaked");
+                    flyouts.OnShown(hwnd);
                     break;
                 case EventObjectLocationChange:
                     flyouts.OnMoved(hwnd);
@@ -267,7 +262,7 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
         }
     }
 
-    private void OnShown(nint hwnd, string how)
+    private void OnShown(nint hwnd)
     {
         if (!(_levels || _popups) || User32.GetAncestor(hwnd, User32.GA_ROOT) != hwnd)
         {
@@ -306,7 +301,7 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
 
             // Windows shows it afresh: a window given back earlier is Machitan's to hide again.
             _givenBackHold.Remove(hwnd);
-            TryHidePopup(hwnd, how, byCheck: false);
+            TryHidePopup(hwnd, byCheck: false);
         }
     }
 
@@ -315,7 +310,7 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
     {
         if (_popups && _shellWindows.Contains(hwnd) && !_givenBackHold.Contains(hwnd) && IsOnScreen(hwnd))
         {
-            TryHidePopup(hwnd, "moved", byCheck: false);
+            TryHidePopup(hwnd, byCheck: false);
         }
     }
 
@@ -339,7 +334,7 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
 
             if (!_givenBackHold.Contains(hwnd) && IsOnScreen(hwnd))
             {
-                TryHidePopup(hwnd, "on screen, seen by the check", byCheck: true);
+                TryHidePopup(hwnd, byCheck: true);
             }
         }
 
@@ -355,7 +350,7 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
     }
 
     /// <summary>A shell CoreWindow shown, moved or on screen: hidden when it is the popup window.</summary>
-    private void TryHidePopup(nint hwnd, string how, bool byCheck)
+    private void TryHidePopup(nint hwnd, bool byCheck)
     {
         string title = WindowInfo.GetTitle(hwnd);
         if (Array.IndexOf(PopupTitles, title) < 0)
@@ -377,7 +372,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
             : sinceShown < RepeatMs
                 ? "it showed " + (sinceShown / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s after a popup Dynaland showed: most likely the same notification once more"
                 : null;
-        string where = Describe(hwnd);
         Hide(hwnd, Kind.Popup, now, confirmed: samePopup && known!.Confirmed, PopupWaitMs, keepReason);
         if (!_popupNoted)
         {
@@ -385,8 +379,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
             Log.Info("Windows' flyouts: Windows' popups for new notifications are hidden while Dynaland shows them.");
         }
 
-        TestLine("popup window " + how + " (" + where + "); hidden" + (samePopup ? ", same popup as just before."
-            : keepReason is null ? ", Dynaland looks for its notification." : ", Dynaland looks for a new notification (" + keepReason + ")."));
         if (!samePopup)
         {
             PopupHidden?.Invoke();
@@ -464,7 +456,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
             {
                 // Windows' empty popup window, or the same notification once more: showing it
                 // again would bring back an empty window, or the notification a second time.
-                TestLine("popup window 0x" + pair.Key.ToString("X", CultureInfo.InvariantCulture) + ": Dynaland found no new notification for it; left hidden (" + reason + ").");
                 continue;
             }
 
@@ -527,8 +518,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
                 Remember(hwnd, processId);
             }
         }
-
-        TestLine(_shellWindows.Count.ToString(CultureInfo.InvariantCulture) + " window(s) of the shell's kind found when popups started being hidden.");
     }
 
     /// <summary>A shell CoreWindow to check, and a move hook for its process (one per process).</summary>
@@ -615,26 +604,6 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
         return path is not null && Array.IndexOf(ShellPrograms, Path.GetFileName(path).ToLowerInvariant()) >= 0;
     }
 
-    /// <summary>For the test lines: the window, its place and size, and whether it is on screen.</summary>
-    private static string Describe(nint hwnd)
-    {
-        string place = User32.GetWindowRect(hwnd, out RECT rect)
-            ? rect.Left.ToString(CultureInfo.InvariantCulture) + "," + rect.Top.ToString(CultureInfo.InvariantCulture) + " "
-                + rect.Width.ToString(CultureInfo.InvariantCulture) + "x" + rect.Height.ToString(CultureInfo.InvariantCulture)
-            : "place unknown";
-        return "0x" + hwnd.ToString("X", CultureInfo.InvariantCulture) + ", " + place
-            + (User32.IsWindowVisible(hwnd) ? ", visible" : ", hidden")
-            + (WindowInfo.IsCloaked(hwnd) ? ", cloaked" : string.Empty);
-    }
-
-    private void TestLine(string text)
-    {
-        if (_testLines < MaxTestLines)
-        {
-            _testLines++;
-            Log.Info("Windows' flyouts (test): " + text);
-        }
-    }
 
     private void Unhook()
     {

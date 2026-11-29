@@ -142,3 +142,112 @@ internal static class CoreAudio
         pid = 14,
     };
 }
+
+// Audio sessions (audiopolicy.h): one app's volume on the default speakers. A session is
+// found by the process that owns it (IAudioSessionControl2.GetProcessId) and its volume is
+// read and set through ISimpleAudioVolume. GUIDs are from audiopolicy.h (Wine's copy and the
+// go-wca list agree). Every method returns its HRESULT ([PreserveSig]) so a missing session
+// is a value, not an exception. Methods are declared in their real order, up to the last
+// one used.
+
+/// <summary>IAudioSessionManager2: lists the audio sessions on a device.</summary>
+[ComImport]
+[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionManager2
+{
+    [PreserveSig]
+    int GetAudioSessionControl(ref Guid sessionGuid, uint streamFlags, out IAudioSessionControl? control);
+
+    [PreserveSig]
+    int GetSimpleAudioVolume(ref Guid sessionGuid, uint streamFlags, out ISimpleAudioVolume? volume);
+
+    [PreserveSig]
+    int GetSessionEnumerator(out IAudioSessionEnumerator? enumerator);
+}
+
+/// <summary>IAudioSessionEnumerator: the sessions on a device, by index.</summary>
+[ComImport]
+[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionEnumerator
+{
+    [PreserveSig]
+    int GetCount(out int count);
+
+    [PreserveSig]
+    int GetSession(int index, out IAudioSessionControl? control);
+}
+
+/// <summary>IAudioSessionControl: one session's state, name and icon.</summary>
+[ComImport]
+[Guid("F4B1A599-7266-4319-A8CA-E70ACB11E8CD")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionControl
+{
+    [PreserveSig]
+    int GetState(out int state);
+
+    [PreserveSig]
+    int GetDisplayName([MarshalAs(UnmanagedType.LPWStr)] out string? displayName);
+
+    [PreserveSig]
+    int SetDisplayName([MarshalAs(UnmanagedType.LPWStr)] string? displayName, ref Guid eventContext);
+
+    [PreserveSig]
+    int GetIconPath([MarshalAs(UnmanagedType.LPWStr)] out string? iconPath);
+
+    [PreserveSig]
+    int SetIconPath([MarshalAs(UnmanagedType.LPWStr)] string? iconPath, ref Guid eventContext);
+
+    [PreserveSig]
+    int GetGroupingParam(out Guid groupingParam);
+
+    [PreserveSig]
+    int SetGroupingParam(ref Guid groupingParam, ref Guid eventContext);
+
+    [PreserveSig]
+    int RegisterAudioSessionNotification(nint notification);
+
+    [PreserveSig]
+    int UnregisterAudioSessionNotification(nint notification);
+}
+
+/// <summary>
+/// IAudioSessionControl2: a session's identifiers and owning process. It extends
+/// IAudioSessionControl, so the base methods come first in its table and only the new
+/// ones are declared here.
+/// </summary>
+[ComImport]
+[Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface IAudioSessionControl2 : IAudioSessionControl
+{
+    [PreserveSig]
+    int GetSessionIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? identifier);
+
+    [PreserveSig]
+    int GetSessionInstanceIdentifier([MarshalAs(UnmanagedType.LPWStr)] out string? identifier);
+
+    [PreserveSig]
+    int GetProcessId(out uint processId);
+}
+
+/// <summary>ISimpleAudioVolume: one session's volume and mute.</summary>
+[ComImport]
+[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8")]
+[InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+internal interface ISimpleAudioVolume
+{
+    [PreserveSig]
+    int SetMasterVolume(float level, ref Guid eventContext);
+
+    [PreserveSig]
+    int GetMasterVolume(out float level);
+
+    [PreserveSig]
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool mute, ref Guid eventContext);
+
+    [PreserveSig]
+    int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
+}

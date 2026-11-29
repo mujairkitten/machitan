@@ -53,18 +53,24 @@ internal sealed class SyncedLyrics
 /// for Dynaland and the Now playing widget, one for both (ShellHost.Lyrics; Sam, 2026-11-26:
 /// "Synced lyrics in Dynaland", from LRCLIB; off until turned on in Settings > Dynaland). Asked
 /// once per song as it starts (both asking at once share one search): its title and artist go to
-/// lrclib.net, and the answer whose length is within 2 seconds of the song's, with synced
-/// lyrics, is used. Found (and not found) songs are remembered while Machitan runs, so a song
+/// lrclib.net (an exact match first, then searches), and the answer whose length is close to
+/// the song's, with synced lyrics, is used. Found (and not found) songs are remembered while Machitan runs, so a song
 /// is never asked twice. When LRCLIB has none (or cannot be asked), a .lrc file with the song
 /// file's name next to it is used (Sam: "local .lrc is used as fallback"; the song's file is
 /// known for WACUP and other Winamp-style players). The log never gets a song's title, artist
-/// or file. Never throws.
+/// or file. Never throws. A source on the user's exclusion list (Settings > Dynaland)
+/// is never looked up at all: the callers check IsExcluded first.
 /// </summary>
 internal sealed partial class LyricsService
 {
     private const string SearchUrl = "https://lrclib.net/api/search";
+    private const string GetUrl = "https://lrclib.net/api/get";
     private const int Remembered = 64;
-    private const double LengthSlackSeconds = 2;
+
+    /// <summary>A lyrics record this far from the song's length still counts: LastWave's rule (25 s, or 45 s within 18%).</summary>
+    private const double PlausibleSeconds = 25;
+    private const double FarSeconds = 45;
+    private const double FarRatio = 0.18;
 
     private static readonly HttpClient Http = MakeClient();
 
@@ -76,12 +82,14 @@ internal sealed partial class LyricsService
     private bool _failedOnce;
 
     /// <summary>
-    /// The song's synced lyrics, or null when LRCLIB has none (or could not be asked). Up to
-    /// three searches, each only when the one before found nothing (Sam: "is i possible for
-    /// LRCLIB to give lyrics just from the song title/file name?", then "yes"): the title and
-    /// artist; the title alone, without bracketed parts like "(Remastered)"; and, when the
-    /// song's file is known, the words of its name as keywords (without a track number, the
-    /// extension and bracketed parts). Every answer must match the song's length within 2 s.
+    /// The song's synced lyrics, or null when LRCLIB has none (or could not be asked). An
+    /// exact match first, then up to three searches, each only when the one before found
+    /// nothing (Sam: "is i possible for LRCLIB to give lyrics just from the song title/file
+    /// name?", then "yes"): the title and artist; the title alone, cleaned of YouTube Music
+    /// noise like "(Official Video)" and " - Topic"; and, when the song's file is known, the
+    /// words of its name as keywords (without a track number, the extension and bracketed
+    /// parts). Every answer must match the song's length closely (LastWave's rule: 25 s, or
+    /// 45 s within 18%).
     /// </summary>
     /// <remarks>
     /// <paramref name="cancel"/> stops only this asker's wait (the song changed); the search
@@ -114,6 +122,39 @@ internal sealed partial class LyricsService
         }
     }
 
+    /// <summary>
+    /// True when a playback source is on the user's exclusion list: any entry (one per
+    /// line in <paramref name="excluded"/>, case-insensitive) that is part of the app
+    /// name, the title or the artist. An excluded source gets no lyrics lookup at all:
+    /// no LRCLIB request and no local .lrc fallback.
+    /// </summary>
+    internal static bool IsExcluded(string appName, string title, string artist, string excluded)
+    {
+        if (string.IsNullOrWhiteSpace(excluded))
+        {
+            return false;
+        }
+
+        string[] lines = excluded.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (string line in lines)
+        {
+            string entry = line.Trim();
+            if (entry.Length == 0)
+            {
+                continue;
+            }
+
+            if (appName.Contains(entry, StringComparison.OrdinalIgnoreCase)
+                || title.Contains(entry, StringComparison.OrdinalIgnoreCase)
+                || artist.Contains(entry, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>The searches for one song (see <see cref="FindAsync"/>), not cancelled by any asker.</summary>
     private async Task<SyncedLyrics?> AskAsync(string key, string title, string artist, TimeSpan length, string? songFile)
     {
@@ -131,16 +172,38 @@ internal sealed partial class LyricsService
     {
         CancellationToken cancel = CancellationToken.None;
 
-        var searches = new List<(string By, string Query)>();
-        if (artist.Length > 0)
+        // Exact match first (LRCLIB's /api/get): the track, artist and length as one ask. A 404
+        // (or any failure here) falls through to the searches below, never out.
+        string cleanTitle = CleanTitle(title);
+        string cleanArtist = CleanArtist(artist);
+        SyncedLyrics? found = null;
+        int tried = 0;
+        if (cleanTitle.Length > 0 && cleanArtist.Length > 0)
         {
-            searches.Add(("title and artist", "track_name=" + Uri.EscapeDataString(title) + "&artist_name=" + Uri.EscapeDataString(artist)));
+            tried = 1;
+            try
+            {
+                found = await GetAsync(cleanTitle, cleanArtist, length, cancel);
+                if (found is not null)
+                {
+                    Log.Info("Lyrics: " + found.Lines.Count.ToString(CultureInfo.InvariantCulture) + " lines found (by exact match).");
+                }
+            }
+            catch (Exception ex)
+            {
+                Note("LRCLIB could not be asked (" + ex.GetType().Name + ": " + ex.Message + ").");
+            }
         }
 
-        string bareTitle = Clean(title);
-        if (bareTitle.Length > 0)
+        var searches = new List<(string By, string Query)>();
+        if (cleanArtist.Length > 0)
         {
-            searches.Add(("title", "track_name=" + Uri.EscapeDataString(bareTitle)));
+            searches.Add(("title and artist", "track_name=" + Uri.EscapeDataString(cleanTitle) + "&artist_name=" + Uri.EscapeDataString(cleanArtist)));
+        }
+
+        if (cleanTitle.Length > 0)
+        {
+            searches.Add(("title", "track_name=" + Uri.EscapeDataString(cleanTitle)));
         }
 
         string fileWords = songFile is null ? string.Empty : FileWords(songFile);
@@ -149,11 +212,15 @@ internal sealed partial class LyricsService
             searches.Add(("file name", "q=" + Uri.EscapeDataString(fileWords)));
         }
 
-        SyncedLyrics? found = null;
         try
         {
             foreach ((string by, string query) in searches)
             {
+                if (found is not null)
+                {
+                    break;
+                }
+
                 found = await SearchAsync(query, length, cancel);
                 if (found is not null)
                 {
@@ -164,7 +231,7 @@ internal sealed partial class LyricsService
 
             if (found is null)
             {
-                Log.Info("Lyrics: none with synced lines for this song (" + searches.Count.ToString(CultureInfo.InvariantCulture) + " searches).");
+                Log.Info("Lyrics: none with synced lines for this song (" + (tried + searches.Count).ToString(CultureInfo.InvariantCulture) + " searches).");
             }
         }
         catch (Exception ex)
@@ -259,6 +326,45 @@ internal sealed partial class LyricsService
     [GeneratedRegex(@"\s{2,}")]
     private static partial Regex Spaces();
 
+    /// <summary>A dash-suffixed noise tag: " - Official Video", " - Live", " - Remastered".</summary>
+    [GeneratedRegex(@"\s*[-\u2013\u2014|/:]\s*(?:official|video|audio|remaster(?:ed)?|live|lyrics?|lyric\s*video|music\s*video|visualizer|hd|hq|4k|1080p|mv|m/v|deluxe|bonus|explicit|clean|full\s*(?:song|video|audio)|with|prod)\b.*$", RegexOptions.IgnoreCase)]
+    private static partial Regex DashNoise();
+
+    /// <summary>A featuring tail: "feat. X", "ft X", "featuring X".</summary>
+    [GeneratedRegex(@"\s+(?:feat\.?|ft\.?|featuring)\b.*$", RegexOptions.IgnoreCase)]
+    private static partial Regex FeatTail();
+
+    /// <summary>YouTube's auto-generated channel suffix: "Artist - Topic".</summary>
+    [GeneratedRegex(@"\s+-\s*Topic$", RegexOptions.IgnoreCase)]
+    private static partial Regex TopicSuffix();
+
+    /// <summary>LRCLIB's exact match: the one record for the track, artist and length, or null (a 404 included).</summary>
+    private static async Task<SyncedLyrics?> GetAsync(string title, string artist, TimeSpan length, CancellationToken cancel)
+    {
+        string query = "track_name=" + Uri.EscapeDataString(title)
+            + "&artist_name=" + Uri.EscapeDataString(artist)
+            + "&duration=" + ((int)Math.Round(length.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        using HttpResponseMessage response = await Http.GetAsync(GetUrl + "?" + query, cancel);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        await using var body = await response.Content.ReadAsStreamAsync(cancel);
+        using JsonDocument document = await JsonDocument.ParseAsync(body, cancellationToken: cancel);
+        JsonElement root = document.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("syncedLyrics", out JsonElement synced)
+            || synced.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        string? text = synced.GetString();
+        return string.IsNullOrWhiteSpace(text) ? null : Parse(text);
+    }
+
     /// <summary>One LRCLIB search; null when no answer has synced lines and the song's length.</summary>
     private static async Task<SyncedLyrics?> SearchAsync(string query, TimeSpan length, CancellationToken cancel)
     {
@@ -276,6 +382,24 @@ internal sealed partial class LyricsService
         return Spaces().Replace(cleaned, " ").Trim(' ', '-', '.', ',');
     }
 
+    /// <summary>The title as LRCLIB knows it: bracketed parts off, then the dash-suffixed noise YouTube Music adds (" - Official Video") and any feat. tail.</summary>
+    private static string CleanTitle(string title)
+    {
+        string cleaned = Clean(title);
+        cleaned = DashNoise().Replace(cleaned, string.Empty);
+        cleaned = FeatTail().Replace(cleaned, string.Empty);
+        return Spaces().Replace(cleaned, " ").Trim(' ', '-', '.', ',');
+    }
+
+    /// <summary>The artist as LRCLIB knows it: bracketed parts off, then the " - Topic" suffix YouTube gives its auto-generated channels and any feat. tail.</summary>
+    private static string CleanArtist(string artist)
+    {
+        string cleaned = Clean(artist);
+        cleaned = TopicSuffix().Replace(cleaned, string.Empty);
+        cleaned = FeatTail().Replace(cleaned, string.Empty);
+        return Spaces().Replace(cleaned, " ").Trim(' ', '-', '.', ',');
+    }
+
     /// <summary>A song file's name as search words: no folder, extension, track number or bracketed parts; dashes between parts become spaces.</summary>
     private static string FileWords(string file)
     {
@@ -283,7 +407,7 @@ internal sealed partial class LyricsService
         return Spaces().Replace(Clean(name).Replace(" - ", " ", StringComparison.Ordinal), " ").Trim();
     }
 
-    /// <summary>The answer whose length is closest to the song's (within 2 s), with synced lines.</summary>
+    /// <summary>The answer whose length is closest to the song's (close enough by LastWave's rule), with synced lines.</summary>
     private static SyncedLyrics? Pick(JsonElement root, TimeSpan length)
     {
         if (root.ValueKind != JsonValueKind.Array)
@@ -312,7 +436,11 @@ internal sealed partial class LyricsService
                 gap = Math.Abs(seconds.GetDouble() - length.TotalSeconds);
             }
 
-            if (gap <= LengthSlackSeconds && gap < bestGap)
+            // A record counts when its length is close to the song's: LastWave's rule (25 s, or
+            // 45 s within 18%). YouTube Music tracks often run a few seconds off the album version.
+            bool plausible = length.TotalSeconds > 0
+                && (gap <= PlausibleSeconds || (gap <= FarSeconds && gap / length.TotalSeconds <= FarRatio));
+            if (plausible && gap < bestGap)
             {
                 best = text;
                 bestGap = gap;

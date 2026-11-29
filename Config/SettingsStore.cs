@@ -73,10 +73,14 @@ internal sealed class SettingsStore
     /// </summary>
     internal bool ReadFailed { get; private set; }
 
+    /// <summary>True when the last Load found no settings file at all: a first run, so the first-run setup shows.</summary>
+    internal bool IsFirstRun { get; private set; }
+
     /// <summary>Reads the file. Never throws.</summary>
     internal void Load()
     {
         ReadFailed = false;
+        IsFirstRun = false;
         try
         {
             if (!File.Exists(AppPaths.SettingsFile))
@@ -84,6 +88,7 @@ internal sealed class SettingsStore
                 _document = new JsonObject(NodeOptions);
                 Current = new ShellSettings();
                 Save();
+                IsFirstRun = true;
                 Log.Info("Settings: no file found, defaults written.");
                 return;
             }
@@ -156,9 +161,11 @@ internal sealed class SettingsStore
             _document["ShowPrivacyDots"] = s.ShowPrivacyDots;
             _document["DynalandLevels"] = s.DynalandLevels;
             _document["DynalandNotifications"] = s.DynalandNotifications;
+            _document["AllowRemoteNotificationPictures"] = s.AllowRemoteNotificationPictures;
             _document["DynalandCharging"] = s.DynalandCharging;
             _document["DynalandClipboard"] = s.DynalandClipboard;
             _document["DynalandLyrics"] = s.DynalandLyrics;
+            _document["LyricsExcluded"] = s.LyricsExcluded;
             _document["SidebarOn"] = s.SidebarOn;
             _document["SidebarDocked"] = s.SidebarDocked;
             _document["SidebarLeaveRoom"] = s.SidebarLeaveRoom;
@@ -173,6 +180,7 @@ internal sealed class SettingsStore
             _document["TopStripCoverColour"] = s.TopStripCoverColour.ToString();
             _document["TopStripCoverOpacity"] = s.TopStripCoverOpacity;
             _document["AccentSource"] = s.AccentSource.ToString();
+            _document["AccentCustomColor"] = s.AccentCustomColor;
             _document["InfoLineSize"] = s.InfoLineSize;
             _document["DuoRingSize"] = s.DuoRingSize;
             _document["DynalandSize"] = s.DynalandSize;
@@ -513,9 +521,18 @@ internal sealed class SettingsStore
 
         ReadBool(document, "DynalandLevels", value => s.DynalandLevels = value);
         ReadBool(document, "DynalandNotifications", value => s.DynalandNotifications = value);
+        ReadBool(document, "AllowRemoteNotificationPictures", value => s.AllowRemoteNotificationPictures = value);
         ReadBool(document, "DynalandCharging", value => s.DynalandCharging = value);
         ReadBool(document, "DynalandClipboard", value => s.DynalandClipboard = value);
         ReadBool(document, "DynalandLyrics", value => s.DynalandLyrics = value);
+        if (TryString(document["LyricsExcluded"], out string lyricsExcluded))
+        {
+            s.LyricsExcluded = lyricsExcluded;
+        }
+        else
+        {
+            NoteUnreadable(document, "LyricsExcluded");
+        }
         ReadBool(document, "SidebarOn", value => s.SidebarOn = value);
         ReadBool(document, "SidebarDocked", value => s.SidebarDocked = value);
         ReadBool(document, "SidebarLeaveRoom", value => s.SidebarLeaveRoom = value);
@@ -627,6 +644,15 @@ internal sealed class SettingsStore
         else
         {
             NoteUnreadable(document, "AccentSource");
+        }
+
+        if (TryString(document["AccentCustomColor"], out string accentCustomColor))
+        {
+            s.AccentCustomColor = accentCustomColor;
+        }
+        else
+        {
+            NoteUnreadable(document, "AccentCustomColor");
         }
 
         if (TryInt(document["InfoLineSize"], out int infoLineSize))

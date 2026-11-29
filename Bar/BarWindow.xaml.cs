@@ -1091,29 +1091,88 @@ public sealed partial class BarWindow : Window
     }
 
     /// <summary>
-    /// A window counts as full-screen only when it is in front, covers the whole screen the bar
-    /// is on, and is a real app window: not maximised (a maximised window is not full-screen),
-    /// not the desktop, not a click-through or no-activate overlay, not a tool window, not
-    /// hidden by the system. Screen recorders and capture tools put up full-screen overlays
-    /// that are one of those; they must not hide the bar.
+    /// A window counts as full-screen only when it covers the whole screen the bar is on and is
+    /// a real app window: not the desktop, not one of Machitan's own windows, not a maximised
+    /// window with a frame (a maximised window keeps its title bar and border; a full-screen
+    /// window is borderless, and a capture overlay can keep its frame style without showing a
+    /// title bar), not hidden by the system, and not a click-through overlay. Capture tools put up
+    /// full-screen overlays; they count when they take input (the Snipping Tool's capture overlay
+    /// does), and not when they are click-through. The front window is checked first; a topmost
+    /// overlay that never takes the focus (so the front window is the app underneath it) is
+    /// checked next, front to back, so a capture overlay still counts.
     /// </summary>
     private bool IsFrontWindowFullScreen(out string what)
     {
         what = string.Empty;
 
         nint front = User32.GetForegroundWindow();
-        if (front == 0 || front == _hwnd || User32.IsZoomed(front) || WindowInfo.IsCloaked(front))
+        if (front != 0 && front != _hwnd && IsFullScreenWindow(front, out what))
+        {
+            return true;
+        }
+
+        // A capture overlay sits on top of the screen without ever taking the focus, so the
+        // front window is the app underneath it. Walk the windows front to back and take the
+        // first one that covers the screen; the overlay is topmost, so it is near the front.
+        int checkedCount = 0;
+        foreach (nint hwnd in WindowInfo.EnumerateTopLevel())
+        {
+            if (hwnd == 0 || hwnd == _hwnd || hwnd == front)
+            {
+                continue;
+            }
+
+            if (IsFullScreenWindow(hwnd, out what))
+            {
+                return true;
+            }
+
+            if (++checkedCount >= 16)
+            {
+                break;
+            }
+        }
+
+        what = string.Empty;
+        return false;
+    }
+
+    /// <summary>
+    /// True when the window is a real full-screen app window. The screen cover is checked first,
+    /// so most windows are turned away after one rectangle read; the process, class and style are
+    /// only read for a window that covers the screen.
+    /// </summary>
+    private bool IsFullScreenWindow(nint hwnd, out string what)
+    {
+        what = string.Empty;
+
+        if (!User32.IsWindowVisible(hwnd)
+            || !User32.GetWindowRect(hwnd, out RECT rect)
+            || rect.Left > _monitor.Left
+            || rect.Top > _monitor.Top
+            || rect.Right < _monitor.Right
+            || rect.Bottom < _monitor.Bottom
+            || WindowInfo.IsCloaked(hwnd))
         {
             return false;
         }
 
-        long exStyle = User32.GetWindowLongPtrW(front, User32.GWL_EXSTYLE);
-        if ((exStyle & (User32.WS_EX_TRANSPARENT | User32.WS_EX_NOACTIVATE | User32.WS_EX_TOOLWINDOW)) != 0)
+        User32.GetWindowThreadProcessId(hwnd, out uint processId);
+
+        // Machitan's own windows are not a full-screen app (the shell does not hide itself).
+        if (processId == (uint)Environment.ProcessId)
         {
             return false;
         }
 
-        string className = WindowInfo.GetClassName(front);
+        // A click-through overlay lets the user work underneath; it must not hide the bar.
+        long exStyle = User32.GetWindowLongPtrW(hwnd, User32.GWL_EXSTYLE);
+        if ((exStyle & User32.WS_EX_TRANSPARENT) != 0)
+        {
+            return false;
+        }
+
+        string className = WindowInfo.GetClassName(hwnd);
         switch (className)
         {
             case "Progman":
@@ -1124,16 +1183,17 @@ public sealed partial class BarWindow : Window
                 return false;
         }
 
-        if (!User32.GetWindowRect(front, out RECT rect)
-            || rect.Left > _monitor.Left
-            || rect.Top > _monitor.Top
-            || rect.Right < _monitor.Right
-            || rect.Bottom < _monitor.Bottom)
+        // A maximised window with a frame (a title bar, a resizable border) is a normal
+        // window, not full-screen. But a frame alone does not turn a window away: a full-screen
+        // window can report as maximised while being borderless, and a capture overlay can keep
+        // its frame style without showing a title bar (the Snipping Tool's overlay is framed
+        // but not maximised). So only a maximised window with a frame is turned away.
+        long style = User32.GetWindowLongPtrW(hwnd, User32.GWL_STYLE);
+        if (User32.IsZoomed(hwnd) && (style & (User32.WS_CAPTION | User32.WS_THICKFRAME)) != 0)
         {
             return false;
         }
 
-        User32.GetWindowThreadProcessId(front, out uint processId);
         string? path = WindowInfo.GetProcessPath(processId);
         what = (path is null ? "unknown app" : System.IO.Path.GetFileName(path)) + ", window class " + className;
         return true;
@@ -1233,10 +1293,12 @@ public sealed partial class BarWindow : Window
 
         User32.GetWindowThreadProcessId(hwnd, out uint processId);
         string? path = WindowInfo.GetProcessPath(processId);
+        long style = User32.GetWindowLongPtrW(hwnd, User32.GWL_STYLE);
         long exStyle = User32.GetWindowLongPtrW(hwnd, User32.GWL_EXSTYLE);
 
         return (path is null ? "unknown app" : System.IO.Path.GetFileName(path))
             + ", window class " + WindowInfo.GetClassName(hwnd)
+            + ", style 0x" + style.ToString("X8")
             + ", extended style 0x" + exStyle.ToString("X8")
             + (User32.IsZoomed(hwnd) ? ", maximised" : string.Empty)
             + (WindowInfo.IsCloaked(hwnd) ? ", cloaked" : string.Empty);

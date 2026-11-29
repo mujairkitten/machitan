@@ -160,8 +160,10 @@ internal sealed class AdminKeys : IDisposable
             return false;
         }
 
-        string folder = Path.Combine(Path.GetTempPath(), "Machitan");
-        string xmlPath = Path.Combine(folder, "adminkeys-task.xml");
+        // An unpredictable name under Machitan's own data folder, not %TEMP%: a same-user
+        // process could swap a predictable file before the elevated schtasks reads it.
+        string folder = AppPaths.DataFolder;
+        string xmlPath = Path.Combine(folder, "adminkeys-task-" + Guid.NewGuid().ToString("N") + ".xml");
         try
         {
             Directory.CreateDirectory(folder);
@@ -169,7 +171,11 @@ internal sealed class AdminKeys : IDisposable
             int code = await RunSchtasksAsync("/create /tn \"" + TaskName + "\" /xml \"" + xmlPath + "\" /f", elevated: askWindows);
             if (code == 0)
             {
-                Log.Info("Admin keys: the task was made (it starts " + exe + " " + Argument + ").");
+                string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string shownExe = profile.Length > 0 && exe.StartsWith(profile, StringComparison.OrdinalIgnoreCase)
+                    ? "~" + exe[profile.Length..]
+                    : exe;
+                Log.Info("Admin keys: the task was made (it starts " + shownExe + " " + Argument + ").");
                 return true;
             }
 

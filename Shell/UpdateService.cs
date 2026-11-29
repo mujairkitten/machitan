@@ -13,6 +13,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using Machitan.Config;
 using Machitan.Core;
 using Microsoft.UI.Dispatching;
 using Microsoft.Win32;
@@ -69,13 +70,15 @@ internal enum UpdateProblem
 ///   30 seconds after start and then once a day, while Settings > About > "Check for updates at
 ///   start and once a day" is on (on by default), and whenever About's button is used. A check
 ///   that could not run says so: never "newest" without GitHub's answer.
-/// - A newer release: its installer for this PC (x64 or ARM64; Full or Trimmed, as this copy is)
-///   is offered, never fetched on its own. "Download and install" fetches it into
-///   %TEMP%\Machitan\Update, checks it against the SHA-256 GitHub computes for every release file
-///   (no SHA-256 from GitHub, or a different one: not installed), checks it again just before,
-///   and starts it with its own pages (no silent install). Setup asks Windows for administrator
-///   rights, closes Machitan cleanly first (as "Machitan.exe --exit") and can start it again at
-///   the end.
+/// - A newer release: its installer for this PC (x64 or ARM64, from this copy; Full or
+///   Trimmed, from Settings > About's "Update build": Automatic offers Trimmed when .NET 10 is
+///   on this PC, Full when it is not, since a Full install bundles .NET in its own folder
+///   rather than putting it on the PC) is offered, never fetched on its own. "Download and
+///   install" fetches it into %TEMP%\Machitan\Update, checks it against the SHA-256 GitHub
+///   computes for every release file (no SHA-256 from GitHub, or a different one: not
+///   installed), checks it again just before, and starts it with its own pages (no silent
+///   install). Setup asks Windows for administrator rights, closes Machitan cleanly first (as
+///   "Machitan.exe --exit") and can start it again at the end.
 /// Failures go to diagnostics.log and Settings > About; never fatal. UI thread.
 /// </summary>
 internal sealed class UpdateService
@@ -102,6 +105,7 @@ internal sealed class UpdateService
     private DispatcherQueueTimer? _timer;
     private Func<bool>? _wanted;
     private Func<bool>? _preReleases;
+    private Func<UpdateVariant>? _variant;
     private CancellationTokenSource? _download;
     private string? _assetUrl;
     private string? _assetDigest;
@@ -111,11 +115,12 @@ internal sealed class UpdateService
     {
         bool arm = RuntimeInformation.ProcessArchitecture == Architecture.Arm64;
         bool full = File.Exists(Path.Combine(AppContext.BaseDirectory, "coreclr.dll"));
-        // The x64 installers say "-x64" from 0.9.3 on (Sam, 2026-11-25); before, they said nothing.
-        string edition = full ? "Full" : "Trimmed";
-        EditionPattern = arm ? "-ARM64-" + edition : "(?:-x64)?-" + edition;
+        IsArm64 = arm;
+        DotNet10Installed = DotNet10InstalledFor(arm);
         ThisPc = (arm ? "ARM64" : "x64") + ", " + (full ? "Full" : "Trimmed");
         SetupFolder = ReadSetupFolder();
+        Log.Info("Update: this copy is " + ThisPc + "; .NET 10 " + (DotNet10Installed ? "is" : "is not")
+            + " on this PC, so Automatic offers " + (DotNet10Installed ? "Trimmed" : "Full") + ".");
     }
 
     /// <summary>Raised when anything below changed (on the UI thread).</summary>
@@ -146,6 +151,15 @@ internal sealed class UpdateService
     /// <summary>This copy's kind, as the installers are made: "x64, Full", "ARM64, Trimmed".</summary>
     internal string ThisPc { get; }
 
+    /// <summary>True when this PC runs on Arm (the installer it needs is the ARM64 one).</summary>
+    private bool IsArm64 { get; }
+
+    /// <summary>True when a .NET 10 runtime is on this PC (the shared framework, as the Trimmed installer's Setup checks for it).</summary>
+    private bool DotNet10Installed { get; }
+
+    /// <summary>The installer this PC is offered now: its kind, as the installers are made ("x64, Trimmed").</summary>
+    internal string ChosenPc => (IsArm64 ? "ARM64" : "x64") + ", " + ChosenEdition();
+
     /// <summary>Where Setup installed Machitan (Windows' installed apps), or null when it never did.</summary>
     internal string? SetupFolder { get; }
 
@@ -168,24 +182,19 @@ internal sealed class UpdateService
     internal bool NewerKnown => State is UpdateState.Available or UpdateState.Downloading
         or UpdateState.DownloadFailed or UpdateState.SetupStarted or UpdateState.SetupFailed;
 
-    /// <summary>
-    /// The end of this PC's installer's name, before ".exe", as a regular expression:
-    /// "-ARM64-Full", or "-x64-Trimmed" with the "-x64" optional (the names before 0.9.3).
-    /// </summary>
-    private string EditionPattern { get; }
-
     private static string UpdateFolder => Path.Combine(Path.GetTempPath(), "Machitan", "Update");
 
     /// <summary>
     /// Starts the checks: 30 seconds from now, then once a day, each only while
     /// <paramref name="wanted"/> says the setting is on; <paramref name="preReleases"/> says
-    /// whether pre-releases are offered (read at every check). Installers left from an earlier
-    /// update go.
+    /// whether pre-releases are offered, and <paramref name="variant"/> which installer build
+    /// to offer (both read at every check). Installers left from an earlier update go.
     /// </summary>
-    internal void Start(DispatcherQueue queue, Func<bool> wanted, Func<bool> preReleases)
+    internal void Start(DispatcherQueue queue, Func<bool> wanted, Func<bool> preReleases, Func<UpdateVariant> variant)
     {
         _wanted = wanted;
         _preReleases = preReleases;
+        _variant = variant;
         _ = Task.Run(() => ClearFolder(UpdateFolder));
         DispatcherQueueTimer timer = queue.CreateTimer();
         _timer = timer;
@@ -389,8 +398,10 @@ internal sealed class UpdateService
             ? page
             : ReleasesPage;
 
-        // This PC's installer: "Machitan-Setup-<version>" and this edition's end, nothing else.
-        var name = new Regex("^Machitan-Setup-[0-9.]+" + EditionPattern + @"\.exe$", RegexOptions.IgnoreCase);
+        // This PC's installer: "Machitan-Setup-<version>", this kind of PC, and the edition
+        // chosen now (Settings > About's "Update build"), nothing else.
+        string ending = (IsArm64 ? "-ARM64-" : "-x64-") + ChosenEdition();
+        var name = new Regex("^Machitan-Setup-[0-9.]+" + Regex.Escape(ending) + @"\.exe$", RegexOptions.IgnoreCase);
         if (release["assets"] is JsonArray assets)
         {
             foreach (JsonNode? asset in assets)
@@ -707,6 +718,77 @@ internal sealed class UpdateService
             ? read.Label
             : string.Empty;
         return new ReleaseVersion(numbers, label);
+    }
+
+    /// <summary>
+    /// The installer edition to offer: the setting, or Automatic (Trimmed when .NET 10 is on
+    /// this PC, Full when it is not). A Full install does not put .NET on the PC by itself (it
+    /// is bundled in the app's folder), so the offer follows what is actually there.
+    /// </summary>
+    private string ChosenEdition()
+    {
+        UpdateVariant variant = _variant?.Invoke() ?? UpdateVariant.Automatic;
+        return variant switch
+        {
+            UpdateVariant.Full => "Full",
+            UpdateVariant.Trimmed => "Trimmed",
+            _ => DotNet10Installed ? "Trimmed" : "Full",
+        };
+    }
+
+    /// <summary>
+    /// True when a .NET 10 runtime is on this PC, as the Trimmed installer's Setup checks for
+    /// it (installer\Machitan.iss): the registry's InstallLocation for this kind of PC, or the
+    /// usual folder, holds a "shared\Microsoft.NETCore.App\10.*" folder.
+    /// </summary>
+    private static bool DotNet10InstalledFor(bool arm)
+    {
+        string subKey = @"SOFTWARE\dotnet\Setup\InstalledVersions\" + (arm ? "arm64" : "x64");
+        foreach (RegistryView view in new[] { RegistryView.Registry32, RegistryView.Registry64 })
+        {
+            try
+            {
+                using RegistryKey machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, view);
+                using RegistryKey? key = machine.OpenSubKey(subKey);
+                if (key?.GetValue("InstallLocation") is string location && HasDotNet10(location))
+                {
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("Update: the .NET 10 install could not be read.", ex);
+            }
+        }
+
+        // The usual folder: Arm64 .NET goes in dotnet itself; x64 .NET on an Arm PC goes in dotnet\x64.
+        string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string usual = arm
+            ? Path.Combine(programFiles, "dotnet")
+            : RuntimeInformation.OSArchitecture == Architecture.Arm64
+                ? Path.Combine(programFiles, "dotnet", "x64")
+                : Path.Combine(programFiles, "dotnet");
+        return HasDotNet10(usual);
+    }
+
+    /// <summary>True when the folder holds a .NET 10 runtime (a "shared\Microsoft.NETCore.App\10.*" folder).</summary>
+    private static bool HasDotNet10(string root)
+    {
+        try
+        {
+            if (root.Length == 0)
+            {
+                return false;
+            }
+
+            string shared = Path.Combine(root, "shared", "Microsoft.NETCore.App");
+            return Directory.Exists(shared) && Directory.GetDirectories(shared, "10.*").Length > 0;
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Update: the .NET 10 install could not be read.", ex);
+            return false;
+        }
     }
 
     private static string? ReadSetupFolder()

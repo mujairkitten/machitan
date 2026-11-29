@@ -17,6 +17,12 @@ internal static class AppPaths
     /// <summary>Apps pinned to Start's Pinned box ("Pin to Start").</summary>
     internal static string StartPinsFile { get; } = Path.Combine(DataFolder, "start-pins.json");
 
+    /// <summary>Start's app folders (Windows 11's Start folders).</summary>
+    internal static string StartFoldersFile { get; } = Path.Combine(DataFolder, "start-folders.json");
+
+    /// <summary>All apps' folders, kept apart from the Pinned folders.</summary>
+    internal static string AllAppsFoldersFile { get; } = Path.Combine(DataFolder, "all-apps-folders.json");
+
     /// <summary>Dynaland's file shelf: where the parked files and folders are (paths only).</summary>
     internal static string ShelfFile { get; } = Path.Combine(DataFolder, "shelf.json");
 

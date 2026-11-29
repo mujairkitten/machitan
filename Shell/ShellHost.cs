@@ -30,6 +30,7 @@ internal sealed class ShellHost
     private SearchResultsFlyout? _searchResults;
     private TrayBoxWindow? _trayBox;
     private WinXMenuWindow? _winX;
+    private OobeWindow? _oobe;
     private InfoLineWindow? _infoLine;
     private DuoRingWindow? _duoRing;
     private SidebarWindow? _sidebar;
@@ -44,6 +45,9 @@ internal sealed class ShellHost
     private bool _layingOut;
     private DispatcherQueue? _queue;
     private bool _shuttingDown;
+
+    /// <summary>The language code the text is in now.</summary>
+    private string _appliedLanguage = string.Empty;
 
     /// <summary>Create on the UI thread.</summary>
     internal ShellHost()
@@ -183,6 +187,12 @@ internal sealed class ShellHost
     /// <summary>Apps pinned to Start's Pinned box ("Pin to Start"), in categories; first a copy of the bar's list.</summary>
     internal PinStore StartPins { get; } = new(AppPaths.StartPinsFile, "Start pins", AppPaths.PinsFile, grouped: true);
 
+    /// <summary>Start's app folders (Windows 11's Start folders).</summary>
+    internal StartFolderStore StartFolders { get; } = new(AppPaths.StartFoldersFile);
+
+    /// <summary>All apps' folders, kept apart from the Pinned folders.</summary>
+    internal AllAppsFolderStore AllAppsFolders { get; } = new(AppPaths.AllAppsFoldersFile);
+
     /// <summary>How often each app was opened from Start, for its Most used list (only while that is on).</summary>
     internal AppUsage Usage { get; } = new();
 
@@ -208,7 +218,7 @@ internal sealed class ShellHost
 
     internal DesktopToggle Desktop { get; } = new();
 
-    /// <summary>Machitan's accent colour: the wallpaper's strongest colour, or Windows' accent (Batch 7).</summary>
+    /// <summary>Machitan's accent colour: Windows' accent colour (Automatic), or a colour the user picks (Custom).</summary>
     internal AccentService Accent { get; }
 
     internal AppCatalog Catalog { get; } = new();
@@ -969,16 +979,25 @@ internal sealed class ShellHost
 
         // Before any window is made: its text comes in this language.
         Languages.Apply(Settings.Current.Language);
+        _appliedLanguage = Settings.Current.Language;
+        Settings.Changed += ApplyLanguageIfChanged;
         Settings.StartWatching(queue);
         Pins.Load();
         StartPins.Load();
+        StartFolders.Load();
+        AllAppsFolders.Load();
         Shelf.Load();
         WidgetItems.Load();
         Usage.Load(Settings.Current.StartMostUsed);
         BarLayout.Load();
 
         Accent.Start(Settings.Current.AccentSource);
-        Settings.Changed += () => Accent.SetSource(Settings.Current.AccentSource);
+        Accent.SetCustomColor(Settings.Current.AccentCustomColor);
+        Settings.Changed += () =>
+        {
+            Accent.SetSource(Settings.Current.AccentSource);
+            Accent.SetCustomColor(Settings.Current.AccentCustomColor);
+        };
         Settings.Changed += StartTrayWhenWanted;
         VolumeKeys.SetOption(Settings.Current.DynalandLevels);
         Settings.Changed += () => VolumeKeys.SetOption(Settings.Current.DynalandLevels);
@@ -1040,11 +1059,24 @@ internal sealed class ShellHost
         StartCornerWidgets();
 
         // 30 seconds from now, then once a day, while Settings > About's option is on.
-        Updates.Start(queue, () => Settings.Current.CheckForUpdates, () => Settings.Current.OfferPreReleasesNow);
+        Updates.Start(queue, () => Settings.Current.CheckForUpdates, () => Settings.Current.OfferPreReleasesNow, () => Settings.Current.UpdateVariant);
 
         // The listener keeps itself alive on its own background thread.
         _ = new ExitSignal(queue, Shutdown);
         Log.Info("Shell started.");
+    }
+
+    /// <summary>A change to the language setting applies it at once, live.</summary>
+    private void ApplyLanguageIfChanged()
+    {
+        string code = Settings.Current.Language;
+        if (string.Equals(code, _appliedLanguage, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _appliedLanguage = code;
+        Languages.ApplyLive(code);
     }
 
     /// <summary>The info line, the status ring and Dynaland; each one that fails stays off for this run.</summary>
@@ -1104,12 +1136,46 @@ internal sealed class ShellHost
             _desktopWidgets = null;
             Log.Error("The desktop widgets could not be shown; they stay off this run.", ex);
         }
+
+        if (Settings.IsFirstRun)
+        {
+            ShowOobe();
+        }
     }
 
     /// <summary>Settings > Widgets > Show the sidebar.</summary>
     internal void ShowSidebar()
     {
         _sidebar?.ShowFromCommand();
+    }
+
+    /// <summary>Win+W: the sidebar, open or closed.</summary>
+    internal void ToggleSidebar()
+    {
+        _sidebar?.ToggleFromCommand();
+    }
+
+    /// <summary>The first-run setup: once, unless it is already open.</summary>
+    internal void ShowOobe()
+    {
+        try
+        {
+            if (_oobe is not null)
+            {
+                _oobe.Activate();
+                return;
+            }
+
+            var oobe = new OobeWindow(this);
+            oobe.Closed += (_, _) => _oobe = null;
+            _oobe = oobe;
+            oobe.Activate();
+        }
+        catch (Exception ex)
+        {
+            _oobe = null;
+            Log.Error("The first-run setup could not be shown.", ex);
+        }
     }
 
     /// <summary>A desktop widget is being dragged, the pointer here (physical pixels): the sidebar marks where it would go.</summary>

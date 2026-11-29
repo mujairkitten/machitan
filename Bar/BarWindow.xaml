@@ -19,15 +19,7 @@
                 Closed="OnMenuClosed"
                 Opening="OnMenuOpening"
                 ShouldConstrainToRootBounds="False">
-                <MenuFlyoutItem
-                    AutomationProperties.Name="Machitan settings"
-                    Click="OnSettingsClicked"
-                    Text="Settings" />
-                <MenuFlyoutSeparator />
-                <MenuFlyoutItem
-                    AutomationProperties.Name="Exit Machitan"
-                    Click="OnExitClicked"
-                    Text="Exit Machitan" />
+                <!--  Filled in code when it opens (FillBarMenu); nothing here is shown.  -->
             </MenuFlyout>
         </Grid.ContextFlyout>
 

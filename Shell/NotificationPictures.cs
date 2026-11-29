@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using Machitan.Core;
@@ -318,8 +319,10 @@ internal static class NotificationPictures
                 case "ms-appdata":
                     return ReadFile(AppDataFile(appId, uri));
                 case "http":
+                    // Cleartext is never fetched: it can be read or changed on the way.
+                    return null;
                 case "https":
-                    return await DownloadAsync(uri);
+                    return AllowRemotePictures() ? await DownloadAsync(uri) : null;
                 default:
                     return null;
             }
@@ -375,6 +378,62 @@ internal static class NotificationPictures
 
         byte[] bytes = await response.Content.ReadAsByteArrayAsync();
         return bytes.Length is > 0 and <= MaxPictureBytes ? bytes : null;
+    }
+
+    // ---------------------------------------------------------------- the remote-pictures gate
+
+    /// <summary>
+    /// Whether notification pictures may be fetched from the web (Settings > Privacy, off by
+    /// default: a remote picture tells its server the notification was shown). NotificationPictures
+    /// has no ShellHost - NotificationService, which calls it, has none either - so the one key is
+    /// read back from settings.json, re-read only when the file changes. Read only; a missing or
+    /// unreadable file means off. If the setting is ever passed down from ShellHost through
+    /// NotificationService, drop this and take it as a parameter instead.
+    /// </summary>
+    private static readonly object RemoteLock = new();
+    private static DateTime _remoteStamp;
+    private static bool _remoteAllowed;
+    private static bool _remoteRead;
+
+    private static bool AllowRemotePictures()
+    {
+        try
+        {
+            if (!File.Exists(AppPaths.SettingsFile))
+            {
+                return false;
+            }
+
+            DateTime stamp = File.GetLastWriteTimeUtc(AppPaths.SettingsFile);
+            lock (RemoteLock)
+            {
+                if (_remoteRead && stamp == _remoteStamp)
+                {
+                    return _remoteAllowed;
+                }
+            }
+
+            bool allowed = false;
+            if (JsonNode.Parse(File.ReadAllText(AppPaths.SettingsFile)) is JsonObject document
+                && document["AllowRemoteNotificationPictures"]?.GetValue<bool>() == true)
+            {
+                allowed = true;
+            }
+
+            lock (RemoteLock)
+            {
+                _remoteAllowed = allowed;
+                _remoteStamp = stamp;
+                _remoteRead = true;
+            }
+
+            return allowed;
+        }
+        catch (Exception)
+        {
+            // Unreadable settings mean off; the notification still shows.
+            return false;
+        }
     }
 
     /// <summary>The app's installed package folder (packaged apps), cached per package family.</summary>

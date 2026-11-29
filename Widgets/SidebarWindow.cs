@@ -70,6 +70,8 @@ public sealed partial class SidebarWindow : FlyoutWindow
     private const int PinGlyph = 0xE718;
     private const int UnpinGlyph = 0xE77A;
     private const int SettingsGlyph = 0xE713;
+    private const int FullGlyph = 0xE740;
+    private const int BackGlyph = 0xE73F;
     private const int MoreGlyph = 0xE712;
     private const int UpGlyph = 0xE74A;
     private const int DownGlyph = 0xE74B;
@@ -98,6 +100,7 @@ public sealed partial class SidebarWindow : FlyoutWindow
     private readonly TextBlock _readOnly;
     private readonly Button _add;
     private readonly Button _pin;
+    private readonly Button _full;
     private readonly SizeGrip _grip;
     private readonly List<WidgetView> _views = new();
     private readonly Dictionary<string, (WidgetView View, Border Card)> _cards = new(StringComparer.Ordinal);
@@ -133,6 +136,12 @@ public sealed partial class SidebarWindow : FlyoutWindow
 
     /// <summary>The width (DIP) while its edge is being dragged; null otherwise.</summary>
     private double? _dragWidth;
+
+    /// <summary>True while the sidebar fills the monitor's work area.</summary>
+    private bool _fullscreen;
+
+    /// <summary>Where the window was before it went full screen (physical pixels).</summary>
+    private RectInt32 _savedRect;
 
     /// <summary>While a card's bottom edge is dragged: its widget, its content's box, its height and the pointer's when it started (DIP).</summary>
     private (WidgetView View, Grid Slot, double From, double PointerFrom)? _cardResize;
@@ -219,6 +228,8 @@ public sealed partial class SidebarWindow : FlyoutWindow
         _add = MakeHeaderButton(AddGlyph, Strings.SbAdd);
         _add.Flyout = MakeAddMenu();
         _pin = MakeHeaderButton(PinGlyph, Strings.SbDock);
+        _full = MakeHeaderButton(FullGlyph, Strings.SbFull);
+        _full.Click += (_, _) => ToggleFullscreen();
         _pin.Click += (_, _) => Host.Settings.Update(s => s.SidebarDocked = !s.SidebarDocked, "sidebar");
         Button settings = MakeHeaderButton(SettingsGlyph, Strings.SbSettings);
         settings.Click += (_, _) =>
@@ -236,12 +247,15 @@ public sealed partial class SidebarWindow : FlyoutWindow
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         header.Children.Add(title);
         Grid.SetColumn(_add, 1);
         header.Children.Add(_add);
         Grid.SetColumn(_pin, 2);
         header.Children.Add(_pin);
-        Grid.SetColumn(settings, 3);
+        Grid.SetColumn(_full, 3);
+        header.Children.Add(_full);
+        Grid.SetColumn(settings, 4);
         header.Children.Add(settings);
 
         _readOnly = new TextBlock
@@ -349,6 +363,29 @@ public sealed partial class SidebarWindow : FlyoutWindow
         ShowSidebar(activate: true);
     }
 
+    /// <summary>Win+W: open it when closed, bring it forward when open and docked, hide it when open and sliding.</summary>
+    internal void ToggleFromCommand()
+    {
+        if (!_started || !Host.Settings.Current.SidebarOn)
+        {
+            return;
+        }
+
+        if (!IsOpen)
+        {
+            ShowFromCommand();
+        }
+        else if (Host.Settings.Current.SidebarDocked)
+        {
+            Activate();
+            WindowActivator.BringToFront(Hwnd);
+        }
+        else
+        {
+            HideFlyout();
+        }
+    }
+
     private protected override void OnSettingsApplied(ShellSettings settings)
     {
         Restyle();
@@ -357,6 +394,15 @@ public sealed partial class SidebarWindow : FlyoutWindow
 
     private protected override void OnPreviewKey(KeyRoutedEventArgs e)
     {
+        // Full screen, Escape leaves it (before the docked rule below: a docked sidebar
+        // otherwise keeps Escape).
+        if (e.Key == Windows.System.VirtualKey.Escape && _fullscreen)
+        {
+            e.Handled = true;
+            ToggleFullscreen();
+            return;
+        }
+
         // Docked, Escape does not hide it (it lives there).
         if (e.Key == Windows.System.VirtualKey.Escape && Host.Settings.Current.SidebarDocked)
         {
@@ -372,6 +418,14 @@ public sealed partial class SidebarWindow : FlyoutWindow
         _outsideSince = 0;
         _edgeSince = 0;
         _armed = false;
+        if (_fullscreen)
+        {
+            _fullscreen = false;
+            _dragWidth = null;
+            _grip.Visibility = Visibility.Visible;
+            LayoutCards();
+            UpdateFullscreenButton();
+        }
     }
 
     private protected override void OnOpenChanged(bool open)
@@ -400,6 +454,7 @@ public sealed partial class SidebarWindow : FlyoutWindow
         _pin.Content = MakeGlyph(settings.SidebarDocked ? UnpinGlyph : PinGlyph, 14);
         string pinName = settings.SidebarDocked ? Strings.SbUndock : Strings.SbDock;
         AutomationProperties.SetName(_pin, pinName);
+        UpdateFullscreenButton();
 
         if (!_started || !settings.SidebarOn)
         {
@@ -407,6 +462,15 @@ public sealed partial class SidebarWindow : FlyoutWindow
             _heal.Stop();
             HideFlyout();
             _strip?.Release();
+            return;
+        }
+
+        if (_fullscreen)
+        {
+            // Full screen: the window stays where it is (only the header above followed the
+            // settings); it leaves full screen from its own button, or with Escape.
+            _poll.Stop();
+            _heal.Stop();
             return;
         }
 
@@ -526,6 +590,75 @@ public sealed partial class SidebarWindow : FlyoutWindow
     }
 
     /// <summary>
+    /// Full screen and back: the sidebar fills the monitor's work area (the monitor it is
+    /// on), and back to where it was. The width follows the drag-width path, so the cards
+    /// reflow (two columns once the panel is wide enough); the resize grip hides while
+    /// full screen, and a docked sidebar gives its strip back so maximized windows can
+    /// use the edge again.
+    /// </summary>
+    private void ToggleFullscreen()
+    {
+        if (_fullscreen)
+        {
+            _fullscreen = false;
+            _dragWidth = null;
+            _grip.Visibility = Visibility.Visible;
+            LayoutCards();
+            if (Host.Settings.Current.SidebarDocked)
+            {
+                KeepDocked();
+            }
+            else if (WantedRect() is RectInt32 rect)
+            {
+                _shownAt = rect;
+                PresentAt(rect, activate: false);
+            }
+            else if (_savedRect.Width > 0)
+            {
+                _shownAt = _savedRect;
+                PresentAt(_savedRect, activate: false);
+            }
+        }
+        else
+        {
+            if (!IsOpen)
+            {
+                ShowSidebar(activate: true);
+            }
+
+            // The strip first: while the sidebar is docked, the work area Windows
+            // reports leaves the strip out, so a fullscreen measured from it would
+            // stop short of the edge the sidebar sits on.
+            _strip?.Release();
+            if (!User32.TryGetWorkArea(Hwnd, out RECT work))
+            {
+                Log.Warn("Sidebar: could not find the work area, staying as it is.");
+                return;
+            }
+
+            _savedRect = _shownAt;
+            _fullscreen = true;
+            double scale = ScaleOf(Hwnd);
+            _dragWidth = ((work.Right - work.Left) / scale) - (2 * PadDip);
+            _grip.Visibility = Visibility.Collapsed;
+            LayoutCards();
+            RectInt32 full = new(work.Left, work.Top, work.Right - work.Left, work.Bottom - work.Top);
+            // Record where the window actually is: leaving this as the old rect made
+            // the way back skip its move (it thought the window was already there).
+            _shownAt = full;
+            PresentAt(full, activate: false);
+        }
+
+        UpdateFullscreenButton();
+    }
+
+    private void UpdateFullscreenButton()
+    {
+        _full.Content = MakeGlyph(_fullscreen ? BackGlyph : FullGlyph, 14);
+        AutomationProperties.SetName(_full, _fullscreen ? Strings.SbExitFull : Strings.SbFull);
+    }
+
+    /// <summary>
     /// Where the window goes (physical pixels, its 4 DIP padding included): along the free area's
     /// full height, 8 DIP from the screen's edges; docked, on the strip Windows kept for it, and
     /// over Machitan's own top (or bottom) strip too, unless it leaves room for the indicators
@@ -593,7 +726,7 @@ public sealed partial class SidebarWindow : FlyoutWindow
     private void Poll()
     {
         ShellSettings settings = Host.Settings.Current;
-        if (!_started || !settings.SidebarOn || settings.SidebarDocked || !User32.GetCursorPos(out POINT pointer))
+        if (!_started || !settings.SidebarOn || settings.SidebarDocked || _fullscreen || !User32.GetCursorPos(out POINT pointer))
         {
             return;
         }
@@ -743,6 +876,7 @@ public sealed partial class SidebarWindow : FlyoutWindow
             try
             {
                 content = view.Build();
+                view.SetOwnerHwnd(Hwnd);
             }
             catch (Exception ex)
             {
@@ -830,10 +964,22 @@ public sealed partial class SidebarWindow : FlyoutWindow
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.Children.Add(icon);
         Grid.SetColumn(name, 1);
         top.Children.Add(name);
-        Grid.SetColumn(more, 2);
+        FrameworkElement? action = view.HeaderAction();
+        if (action is not null)
+        {
+            Grid.SetColumn(action, 2);
+            top.Children.Add(action);
+            Grid.SetColumn(more, 3);
+        }
+        else
+        {
+            Grid.SetColumn(more, 2);
+        }
+
         top.Children.Add(more);
         AutomationProperties.SetName(top, Fmt.F(Strings.WgDragHint, view.Title));
         string id = view.Item.Id;

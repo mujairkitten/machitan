@@ -313,20 +313,7 @@ internal sealed class ClockCalendarWidget : ClockWidget
 
     internal override FrameworkElement Build()
     {
-        _calendar = new CalendarView
-        {
-            Width = CalendarWidthDip,
-            DayOfWeekFormat = CalendarDayNames.Format,
-            SelectionMode = CalendarViewSelectionMode.None,
-            IsTodayHighlighted = true,
-            IsOutOfScopeEnabled = true,
-            Background = new SolidColorBrush(Colors.Transparent),
-            BorderThickness = new Thickness(0),
-        };
-        AutomationProperties.SetName(_calendar, Strings.CalCalendar);
-
-        // Its day names stay on one line ("Mon", not "Mo / n").
-        CalendarDayNames.Fit(_calendar);
+        _calendar = MakeCalendar();
         _fit = new Viewbox
         {
             Child = _calendar,
@@ -354,8 +341,37 @@ internal sealed class ClockCalendarWidget : ClockWidget
         }
     }
 
+    /// <summary>A fresh month calendar, showing today.</summary>
+    private static CalendarView MakeCalendar()
+    {
+        var calendar = new CalendarView
+        {
+            Width = CalendarWidthDip,
+            DayOfWeekFormat = CalendarDayNames.Format,
+            SelectionMode = CalendarViewSelectionMode.None,
+            IsTodayHighlighted = true,
+            IsOutOfScopeEnabled = true,
+            Background = new SolidColorBrush(Colors.Transparent),
+            BorderThickness = new Thickness(0),
+        };
+        AutomationProperties.SetName(calendar, Strings.CalCalendar);
+
+        // Its day names stay on one line ("Mon", not "Mo / n").
+        CalendarDayNames.Fit(calendar, "Calendar widget");
+        return calendar;
+    }
+
     private protected override void OnNewDay(DateTime today)
     {
-        _calendar?.SetDisplayDate(new DateTimeOffset(today));
+        // CalendarView marks today when it builds a month; moving the display date
+        // inside the same month does not rebuild it, so the old day stayed
+        // highlighted past midnight. A fresh control always marks the right day.
+        // (The view already came back to today on a new day.)
+        if (_fit is not null)
+        {
+            _calendar = MakeCalendar();
+            _calendar.SetDisplayDate(new DateTimeOffset(today));
+            _fit.Child = _calendar;
+        }
     }
 }

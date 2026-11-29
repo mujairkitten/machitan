@@ -1,0 +1,76 @@
+name: Build installers
+
+# Compiles Machitan's four installers on GitHub's Windows runner, the same
+# way build-installer.cmd does it on a PC: four dotnet publishes
+# (x64/ARM64, Full/Trimmed), then Inno Setup. The installers are uploaded
+# as an artifact on every run. Pushing a tag like v0.9.4 also creates the
+# GitHub release (a pre-release) with the four installers attached.
+# The installers are not signed: signing needs a certificate, which the
+# runner does not have. Run it from the Actions tab, or push a tag.
+
+permissions:
+  contents: write
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+
+jobs:
+  build:
+    runs-on: windows-2025
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Add Inno Setup to PATH
+        shell: powershell
+        run: |
+          "C:\Program Files (x86)\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "C:\Program Files\Inno Setup 7" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Publish x64 Full
+        run: dotnet publish "Machitan.csproj" -c Release -r win-x64 --self-contained true -p:Platform=x64 -o "publish\Machitan-x64-Full"
+
+      - name: Publish x64 Trimmed
+        run: dotnet publish "Machitan.csproj" -c Release -r win-x64 --self-contained false -p:Platform=x64 -o "publish\Machitan-x64-Trimmed"
+
+      - name: Publish ARM64 Full
+        run: dotnet publish "Machitan.csproj" -c Release -r win-arm64 --self-contained true -p:Platform=ARM64 -o "publish\Machitan-ARM64-Full"
+
+      - name: Publish ARM64 Trimmed
+        run: dotnet publish "Machitan.csproj" -c Release -r win-arm64 --self-contained false -p:Platform=ARM64 -o "publish\Machitan-ARM64-Trimmed"
+
+      - name: Build installers
+        run: |
+          ISCC.exe /DEdition=Full /DArch=x64 "installer\Machitan.iss"
+          ISCC.exe /DEdition=Trimmed /DArch=x64 "installer\Machitan.iss"
+          ISCC.exe /DEdition=Full /DArch=ARM64 "installer\Machitan.iss"
+          ISCC.exe /DEdition=Trimmed /DArch=ARM64 "installer\Machitan.iss"
+
+      - name: Upload installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: Machitan-Setup
+          path: publish\Machitan-Setup-*.exe
+          if-no-files-found: error
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Machitan Beta ${{ github.ref_name }}
+          files: publish\Machitan-Setup-*.exe
+          prerelease: true
+          generate_release_notes: true

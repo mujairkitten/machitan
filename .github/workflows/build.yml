@@ -24,10 +24,10 @@ jobs:
     runs-on: windows-2025
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
 
@@ -59,11 +59,32 @@ jobs:
           ISCC.exe /DEdition=Full /DArch=ARM64 "installer\Machitan.iss"
           ISCC.exe /DEdition=Trimmed /DArch=ARM64 "installer\Machitan.iss"
 
-      - name: Upload installers
-        uses: actions/upload-artifact@v4
+      - name: Upload installer (x64 Full)
+        uses: actions/upload-artifact@v5
         with:
-          name: Machitan-Setup
-          path: publish\Machitan-Setup-*.exe
+          name: Machitan-Setup-x64-Full
+          path: publish\Machitan-Setup-*-x64-Full.exe
+          if-no-files-found: error
+
+      - name: Upload installer (x64 Trimmed)
+        uses: actions/upload-artifact@v5
+        with:
+          name: Machitan-Setup-x64-Trimmed
+          path: publish\Machitan-Setup-*-x64-Trimmed.exe
+          if-no-files-found: error
+
+      - name: Upload installer (ARM64 Full)
+        uses: actions/upload-artifact@v5
+        with:
+          name: Machitan-Setup-ARM64-Full
+          path: publish\Machitan-Setup-*-ARM64-Full.exe
+          if-no-files-found: error
+
+      - name: Upload installer (ARM64 Trimmed)
+        uses: actions/upload-artifact@v5
+        with:
+          name: Machitan-Setup-ARM64-Trimmed
+          path: publish\Machitan-Setup-*-ARM64-Trimmed.exe
           if-no-files-found: error
 
       - name: Release

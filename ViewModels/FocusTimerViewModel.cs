@@ -14,23 +14,23 @@ internal sealed partial class FocusTimerViewModel : ObservableObject
 
     /// <summary>"Work" or "Break".</summary>
     [ObservableProperty]
-    private string _phase = "Work";
+    public partial string Phase { get; set; } = "Work";
 
     /// <summary>How much of this phase is left.</summary>
     [ObservableProperty]
-    private TimeSpan _remaining = TimeSpan.FromMinutes(25);
+    public partial TimeSpan Remaining { get; set; } = TimeSpan.FromMinutes(25);
 
     /// <summary>How much of this phase is done, 0 to 1.</summary>
     [ObservableProperty]
-    private double _progress;
+    public partial double Progress { get; set; }
 
     /// <summary>Work sessions finished.</summary>
     [ObservableProperty]
-    private int _sessionsCompleted;
+    public partial int SessionsCompleted { get; set; }
 
     /// <summary>True while the countdown runs.</summary>
     [ObservableProperty]
-    private bool _isRunning;
+    public partial bool IsRunning { get; set; }
 
     /// <summary>Raised when a phase ends (work done or break done), after the next phase is set up.</summary>
     public event EventHandler? PhaseEnded;

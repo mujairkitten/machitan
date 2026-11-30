@@ -17,6 +17,7 @@ namespace Machitan;
 ///      "--adminkeys": the admin-keys helper (see AdminKeys). It never starts any UI either.
 ///      "--setup-adminkeys": the installer's step that turns the admin keys on (see
 ///      AdminKeys.SetUpForInstaller). No UI; it leaves at once.
+///      "--energy-saver-spike [toggle]": run the opt-in native probe without starting the shell.
 ///   2. "--exit": ask the running shell to close, then leave.
 ///   3. Otherwise run the shell: single-instance check, start the guardian, run (the shell hides
 ///      Explorer's taskbar once its own bar is up), and restore the taskbar in a finally block
@@ -44,6 +45,12 @@ internal static class EntryPoint
             {
                 // Run by the installer, as administrator; no UI at all.
                 return AdminKeys.SetUpForInstaller();
+            }
+
+            if (args.Length > 0 && string.Equals(args[0], EnergySaverSpike.Argument, StringComparison.OrdinalIgnoreCase))
+            {
+                EnergySaverSpike.Run(args);
+                return 0;
             }
 
             if (HasArgument(args, ExitSignal.Argument))

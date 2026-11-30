@@ -1,0 +1,164 @@
+using System;
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Threading;
+using Machitan.Core;
+
+namespace Machitan.Shell;
+
+internal static unsafe partial class EnergySaverSpike
+{
+    internal const string Argument = "--energy-saver-spike";
+
+    private const uint DeviceNotifyCallback = 2;
+    private const ulong EnergySaverOverride = 0x41C6013DA3BC3075; // WNF_PO_ENERGY_SAVER_OVERRIDE
+    private static readonly Guid EnergySaverStatusGuid = new("550E8400-E29B-41D4-A716-446655440000");
+    private static int _observedState = (int)EnergySaverState.Unknown;
+
+    internal static void Run(string[] args)
+    {
+        bool toggle = args.Length == 2 && string.Equals(args[1], "toggle", StringComparison.OrdinalIgnoreCase);
+        if (args.Length != 1 && !toggle)
+        {
+            Log.Warn($"Energy saver spike: expected {Argument} or {Argument} toggle. No change attempted.");
+            return;
+        }
+
+        Log.Info($"Energy saver spike: Windows {Environment.OSVersion.Version}; mode={(toggle ? "toggle" : "read")}.");
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 26100))
+        {
+            Log.Warn("Energy saver spike: Windows 11 24H2 or newer is required. No change attempted.");
+            return;
+        }
+
+        try
+        {
+            Probe(toggle);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn($"Energy saver spike: probe stopped: {ex.GetType().Name} (0x{ex.HResult:X8}).");
+        }
+    }
+
+    private static void Probe(bool toggle)
+    {
+        Guid setting = EnergySaverStatusGuid;
+        var recipient = new NotificationRecipient { Callback = &OnEnergySaverStatus, Context = 0 };
+        nint registration = 0;
+        uint registerError = PowerSettingRegisterNotification(&setting, DeviceNotifyCallback, &recipient, &registration);
+        if (registerError != 0)
+        {
+            Log.Warn($"Energy saver spike: status registration failed (Win32 {registerError}). No change attempted.");
+            return;
+        }
+
+        try
+        {
+            EnergySaverState before = WaitForState(expectedOn: null);
+            if (before == EnergySaverState.Unknown)
+            {
+                Log.Warn("Energy saver spike: no valid initial status in 5 seconds. No change attempted.");
+                return;
+            }
+
+            Log.Info($"Energy saver spike: before={before}.");
+            if (!toggle)
+            {
+                return;
+            }
+
+            // Request the manual override; the power policy can still decide the effective state.
+            bool requestOn = before == EnergySaverState.Off;
+            uint overrideValue = requestOn ? 1u : 2u;
+            int result = RtlPublishWnfStateData(EnergySaverOverride, 0, &overrideValue, sizeof(uint), 0);
+            Log.Info($"Energy saver spike: requested={(requestOn ? "On" : "Off")}; NTSTATUS=0x{result:X8}.");
+            if (result < 0)
+            {
+                Log.Warn("Energy saver spike: Windows rejected the request. No retry.");
+                return;
+            }
+
+            EnergySaverState after = WaitForState(requestOn);
+            if (after != EnergySaverState.Unknown && (after != EnergySaverState.Off) == requestOn)
+            {
+                Log.Info($"Energy saver spike: after={after}; effective change observed.");
+            }
+            else
+            {
+                Log.Warn($"Energy saver spike: after={after}; requested effective change not confirmed in 5 seconds.");
+            }
+        }
+        finally
+        {
+            uint unregisterError = PowerSettingUnregisterNotification(registration);
+            if (unregisterError != 0)
+            {
+                Log.Warn($"Energy saver spike: status unsubscribe failed (Win32 {unregisterError}).");
+            }
+        }
+    }
+
+    private static EnergySaverState WaitForState(bool? expectedOn)
+    {
+        var wait = Stopwatch.StartNew();
+        while (true)
+        {
+            var state = (EnergySaverState)Volatile.Read(ref _observedState);
+            if (wait.ElapsedMilliseconds >= 5000
+                || (state != EnergySaverState.Unknown
+                    && (!expectedOn.HasValue || (state != EnergySaverState.Off) == expectedOn.Value)))
+            {
+                return state;
+            }
+
+            Thread.Sleep(50);
+        }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvStdcall) })]
+    private static uint OnEnergySaverStatus(nint context, uint type, EnergySaverBroadcast* setting)
+    {
+        if (setting == null || setting->Setting != EnergySaverStatusGuid
+            || setting->DataLength != sizeof(uint) || setting->Data > (uint)EnergySaverState.HighSavings)
+        {
+            return 87; // ERROR_INVALID_PARAMETER
+        }
+
+        Volatile.Write(ref _observedState, (int)setting->Data);
+        return 0;
+    }
+
+    [LibraryImport("powrprof.dll")]
+    private static partial uint PowerSettingRegisterNotification(Guid* setting, uint flags, NotificationRecipient* recipient, nint* registration);
+
+    [LibraryImport("powrprof.dll")]
+    private static partial uint PowerSettingUnregisterNotification(nint registration);
+
+    [LibraryImport("ntdll.dll")]
+    private static partial int RtlPublishWnfStateData(ulong stateName, nint typeId, uint* buffer, uint length, nint explicitScope);
+
+    private enum EnergySaverState
+    {
+        Unknown = -1,
+        Off = 0,
+        Standard = 1,
+        HighSavings = 2
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotificationRecipient
+    {
+        internal delegate* unmanaged[Stdcall]<nint, uint, EnergySaverBroadcast*, uint> Callback;
+        internal nint Context;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct EnergySaverBroadcast
+    {
+        internal Guid Setting;
+        internal uint DataLength;
+        internal uint Data;
+    }
+}

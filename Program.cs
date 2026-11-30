@@ -19,6 +19,7 @@ namespace Machitan;
 ///      AdminKeys.SetUpForInstaller). No UI; it leaves at once.
 ///      "--energy-saver-spike [toggle]": run the opt-in native probe without starting the shell.
 ///      "--night-light-spike [toggle]": run the opt-in Night light probe without starting the shell.
+///      "--nearby-sharing-spike [toggle]": run the opt-in Nearby sharing probe without starting the shell.
 ///   2. "--exit": ask the running shell to close, then leave.
 ///   3. Otherwise run the shell: single-instance check, start the guardian, run (the shell hides
 ///      Explorer's taskbar once its own bar is up), and restore the taskbar in a finally block
@@ -57,6 +58,12 @@ internal static class EntryPoint
             if (args.Length > 0 && string.Equals(args[0], NightLightSpike.Argument, StringComparison.OrdinalIgnoreCase))
             {
                 NightLightSpike.Run(args);
+                return 0;
+            }
+
+            if (args.Length > 0 && string.Equals(args[0], NearbySharingSpike.Argument, StringComparison.OrdinalIgnoreCase))
+            {
+                NearbySharingSpike.Run(args);
                 return 0;
             }
 

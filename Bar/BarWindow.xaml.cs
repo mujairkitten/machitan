@@ -116,6 +116,8 @@ public sealed partial class BarWindow : Window
     /// <summary>Where the visible bar is on screen, in physical pixels.</summary>
     internal RECT BarScreenRect => _barRect;
 
+    internal RECT MonitorBounds => _monitor;
+
     /// <summary>The bar's window, so pop-ups can keep it above a window brought forward for a moment (Peek).</summary>
     internal nint Handle => _hwnd;
 
@@ -459,16 +461,33 @@ public sealed partial class BarWindow : Window
         {
             ShellSettings settings = _host.Settings.Current;
 
-            RectInt32 outer = DisplayArea.Primary.OuterBounds;
-            _monitor = new RECT
+            RECT previousMonitor = _monitor;
+            double scale;
+            if (_host.MonitorSpike is { } spike && spike.Bar.TryPrepare(_hwnd, out User32.SpikeDisplay display, out scale))
             {
-                Left = outer.X,
-                Top = outer.Y,
-                Right = outer.X + outer.Width,
-                Bottom = outer.Y + outer.Height,
-            };
+                _monitor = display.Bounds;
+            }
+            else
+            {
+                RectInt32 outer = DisplayArea.Primary.OuterBounds;
+                _monitor = new RECT
+                {
+                    Left = outer.X,
+                    Top = outer.Y,
+                    Right = outer.X + outer.Width,
+                    Bottom = outer.Y + outer.Height,
+                };
+                scale = Scale();
+            }
 
-            double scale = Scale();
+            bool spikeActive = _host.MonitorSpike is not null;
+            bool monitorMoved = spikeActive && !previousMonitor.SameAs(_monitor);
+            if (monitorMoved)
+            {
+                // Do not carry an old screen's work-area reservation into the new screen.
+                _appBar?.Release();
+            }
+
             bool top = settings.DockEdge == DockEdge.Top;
 
             // A split bar (Settings > Taskbar) is taller than one pill: its strip grows by the same.
@@ -509,7 +528,7 @@ public sealed partial class BarWindow : Window
                 }
                 else
                 {
-                    RECT? granted = _appBar.Reserve(top ? Shell32.ABE_TOP : Shell32.ABE_BOTTOM, _monitor, strip, forceReservation);
+                    RECT? granted = _appBar.Reserve(top ? Shell32.ABE_TOP : Shell32.ABE_BOTTOM, _monitor, strip, forceReservation, checkMonitor: spikeActive);
                     if (granted is RECT grantedRect)
                     {
                         stripRect = grantedRect;
@@ -529,7 +548,7 @@ public sealed partial class BarWindow : Window
             // The visible bar; the window is the same rectangle grown by the pad on every side.
             RECT previous = _barRect;
             _barRect = new RECT { Left = x, Top = y, Right = x + barWidth, Bottom = y + pillHeight };
-            if (!previous.SameAs(_barRect))
+            if (monitorMoved || !previous.SameAs(_barRect))
             {
                 // The corner widgets and Dynaland place themselves around the bar.
                 _host.NoteBarMoved();
@@ -551,7 +570,7 @@ public sealed partial class BarWindow : Window
             bool inPlace = User32.GetWindowRect(_hwnd, out RECT current) && current.SameAs(windowRect);
             if (!inPlace)
             {
-                User32.SetWindowPos(
+                bool moved = User32.SetWindowPos(
                     _hwnd,
                     User32.HWND_TOPMOST,
                     windowRect.Left,
@@ -559,6 +578,10 @@ public sealed partial class BarWindow : Window
                     windowRect.Width,
                     windowRect.Height,
                     User32.SWP_NOACTIVATE);
+                if (!moved && spikeActive)
+                {
+                    Log.Warn("Multi-monitor spike: Windows refused the final bar position.");
+                }
             }
         }
         catch (Exception ex)
@@ -727,6 +750,11 @@ public sealed partial class BarWindow : Window
 
             if (_slide != SlideState.Shown || _fullscreenApp || IsDragging)
             {
+                if (_host.MonitorSpike is not null && (_slide == SlideState.Hidden || _fullscreenApp))
+                {
+                    ApplyPlacement(forceReservation: false);
+                }
+
                 return;
             }
 
@@ -997,6 +1025,14 @@ public sealed partial class BarWindow : Window
                 return true;
 
             case User32.WM_DISPLAYCHANGE:
+                QueuePlacement(forceReservation: true);
+                if (_host.MonitorSpike is not null)
+                {
+                    _host.QueueCornerLayout();
+                }
+
+                return false;
+
             case User32.WM_DPICHANGED:
                 QueuePlacement(forceReservation: true);
                 return false;

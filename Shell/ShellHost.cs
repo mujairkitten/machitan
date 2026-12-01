@@ -62,6 +62,8 @@ internal sealed class ShellHost
         Weather = new WeatherService(DispatcherQueue.GetForCurrentThread());
     }
 
+    internal ScreenPlacementSpike? MonitorSpike { get; } = ScreenPlacementSpike.FromCommandLine();
+
     /// <summary>The weather, for the info line and the Weather widgets together: runs while any of them wants it.</summary>
     internal WeatherService Weather { get; }
 
@@ -636,6 +638,12 @@ internal sealed class ShellHost
         {
             if (widget is not null && widget.IsShown && widget.Corner == corner && widget.ShapeScreenRect() is RECT shape)
             {
+                if (MonitorSpike is not null && !BarMonitorBounds.Contains(new POINT
+                    { X = shape.Left + (shape.Width / 2), Y = shape.Top + (shape.Height / 2) }, 0))
+                {
+                    continue;
+                }
+
                 row = row is RECT kept
                     ? new RECT
                     {
@@ -786,7 +794,9 @@ internal sealed class ShellHost
         ShellSettings settings = Settings.Current;
         bool stripTop = settings.DockEdge != DockEdge.Top;
         double dip = 0;
-        if (settings.ReserveTopStrip && !_shuttingDown)
+        // The optional strip has only one reservation and one cover. The spike tests the
+        // bar's own AppBar; it does not reserve separate strips for the other displays.
+        if (MonitorSpike is null && settings.ReserveTopStrip && !_shuttingDown)
         {
             foreach (CornerWidgetWindow? widget in new CornerWidgetWindow?[] { _infoLine, _duoRing })
             {
@@ -969,6 +979,8 @@ internal sealed class ShellHost
 
     /// <summary>Where the bar is on screen, in physical pixels (empty before it is placed).</summary>
     internal RECT BarRect => _bar?.BarScreenRect ?? default;
+
+    internal RECT BarMonitorBounds => _bar?.MonitorBounds ?? default;
 
     internal void Start()
     {

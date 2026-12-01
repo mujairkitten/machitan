@@ -1657,7 +1657,7 @@ public sealed partial class DynalandWindow : Window
     }
 
     /// <summary>
-    /// Centred at the top of the bar's screen (below the bar when the bar is docked at the top),
+    /// Centred on its screen (past the bar when it shares that display and the bar is in the way),
     /// the window's 4 DIP pad above the screen edge so the pill touches it. Moves only when needed.
     /// </summary>
     internal void Place()
@@ -1672,13 +1672,27 @@ public sealed partial class DynalandWindow : Window
         {
             nint bar = _host.BarHandle;
             nint near = bar != 0 ? bar : _hwnd;
-            if (!User32.TryGetMonitorRect(near, out RECT monitor))
+            RECT monitor;
+            RECT edges;
+            double scale;
+            bool sharesBarMonitor = true;
+            if (_host.MonitorSpike is { } spike && spike.Dynaland.TryPrepare(_hwnd, out User32.SpikeDisplay display, out scale))
             {
-                return;
+                monitor = display.Bounds;
+                sharesBarMonitor = _host.BarMonitorBounds.SameAs(monitor);
+                edges = sharesBarMonitor ? monitor : display.Work;
             }
+            else
+            {
+                if (!User32.TryGetMonitorRect(near, out monitor))
+                {
+                    return;
+                }
 
-            uint dpi = User32.GetDpiForWindow(near);
-            double scale = (dpi == 0 ? 96 : dpi) / 96.0;
+                edges = monitor;
+                uint dpi = User32.GetDpiForWindow(near);
+                scale = (dpi == 0 ? 96 : dpi) / 96.0;
+            }
 
             // Dynaland's own sizes scale with its size setting; the margins to the bar do not.
             double sized = scale * _size;
@@ -1694,7 +1708,7 @@ public sealed partial class DynalandWindow : Window
             bool atBottom = !_host.DynalandOnTop();
             RECT barRect = _host.BarRect;
             int clearance = (int)Math.Round(8 * scale);
-            bool barHere = _host.BarOnEdge(top: !atBottom);
+            bool barHere = sharesBarMonitor && _host.BarOnEdge(top: !atBottom);
             bool pastBar = barHere
                 && barRect.Left < x + width - pad + clearance
                 && barRect.Right > x + pad - clearance;
@@ -1714,22 +1728,28 @@ public sealed partial class DynalandWindow : Window
             int y;
             if (atBottom)
             {
-                int bottomEdge = pastBar ? Math.Min(monitor.Bottom, barRect.Top) : monitor.Bottom;
+                int bottomEdge = pastBar ? Math.Min(edges.Bottom, barRect.Top) : edges.Bottom;
                 y = bottomEdge + pad - height;
             }
             else
             {
-                int topEdge = pastBar ? Math.Max(monitor.Top, barRect.Bottom) : monitor.Top;
+                int topEdge = pastBar ? Math.Max(edges.Top, barRect.Bottom) : edges.Top;
                 y = topEdge - pad;
             }
             var rect = new RECT { Left = x, Top = y, Right = x + width, Bottom = y + height };
-            if (rect.SameAs(_placed))
+            if (rect.SameAs(_placed) && (_host.MonitorSpike is null
+                || (User32.GetWindowRect(_hwnd, out RECT current) && rect.SameAs(current))))
             {
                 return;
             }
 
+            if (!User32.SetWindowPos(_hwnd, User32.HWND_TOPMOST, x, y, width, height, User32.SWP_NOACTIVATE))
+            {
+                Log.Warn("Dynaland: Windows refused the window position.");
+                return;
+            }
+
             _placed = rect;
-            User32.SetWindowPos(_hwnd, User32.HWND_TOPMOST, x, y, width, height, User32.SWP_NOACTIVATE);
             _cutter.Invalidate();
         }
         catch (Exception ex)
@@ -2533,7 +2553,14 @@ public sealed partial class DynalandWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 _placed = default;
-                Place();
+                if (_host.MonitorSpike is not null)
+                {
+                    _host.LayoutCorners();
+                }
+                else
+                {
+                    Place();
+                }
             });
         }
 

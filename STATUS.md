@@ -1189,12 +1189,20 @@ To check (Sam, fix 1):
 2. Open the Snipping Tool and start a snip: the bar, the info line, Dynaland and the status ring step aside while the capture overlay is up. Cancel or finish the snip: they come back.
 3. F11 in the browser still works as above, and a maximised window still leaves everything on screen.
 
-**Fix 2 (2026-11-29): the Snipping Tool still did not step the bar aside (Sam, Nov 29, 2026, with diagnostics.log).** The log showed the overlay is the front window after all, and why it was turned away: `SnippingTool.exe, window class XamlWindow, style 0x14C00000, extended style 0x00200188` — it keeps its frame style (WS_CAPTION, a title bar) without showing a title bar, and it is not maximised (no WS_MAXIMIZE, and the log line has no "maximised"). So "framed" alone turned it away wrongly. `Bar/BarWindow.xaml.cs` (`IsFullScreenWindow`): the check now turns a window away only when it is maximised and framed. A maximised window keeps its frame, so it still does not count; a full-screen window is borderless, and a capture overlay keeps its frame style without showing one, so both count now. The topmost walk from fix 1 stays (a capture overlay that never takes the focus still needs it). **Status: delivered (2026-11-29). Sam to check.**
+**Fix 2 (2026-11-29): the Snipping Tool still did not step the bar aside (Sam, Nov 29, 2026, with diagnostics.log).** The log showed the overlay is the front window after all, and why it was turned away: `SnippingTool.exe, window class XamlWindow, style 0x14C00000, extended style 0x00200188` - it keeps its frame style (WS_CAPTION, a title bar) without showing a title bar, and it is not maximised (no WS_MAXIMIZE, and the log line has no "maximised"). So "framed" alone turned it away wrongly. `Bar/BarWindow.xaml.cs` (`IsFullScreenWindow`): the check now turns a window away only when it is maximised and framed. A maximised window keeps its frame, so it still does not count; a full-screen window is borderless, and a capture overlay keeps its frame style without showing one, so both count now. The topmost walk from fix 1 stays (a capture overlay that never takes the focus still needs it). **Status: delivered (2026-11-29). Sam to check.**
 
 To check (Sam, fix 2):
 1. Build.
 2. Open the Snipping Tool and start a snip: the bar, the info line, Dynaland and the status ring step aside while the capture overlay is up. Cancel or finish the snip: they come back.
 3. F11 in the browser still works as above, and a maximised window still leaves everything on screen.
+
+### Multi-monitor placement spike (2026-12-01, v0.9.5)
+
+**Status: proof of concept, unbuilt. Sam's Visual Studio 2026 F5 run is the first WinUI test.** Baseline: `test` at `d9e19d980ee2ea7c635da093f939aa35ffa7898b`. No new packages, strings, or saved settings. The previous three launch probes are unchanged.
+
+- `--multi-monitor-spike` alone logs the active display names and keeps normal placement. With three operands, it chooses a display for the one real bar, Dynaland, and the corner indicators as a pair. Use `primary` or a `DISPLAYn` from the log. Missing choices fall back to the live primary display.
+- Each HWND is sized using its own monitor DPI. The bar rebinds its existing AppBar reservation when it changes monitor. Optional extra strip and cover are off during these test runs only. No bar per monitor, settings UI, or per-monitor full-screen policy.
+- To check: two extended monitors at 100% and 150%, auto-hide off, Dynaland and both indicators on. Try the bar on the secondary and the other surfaces split between screens, then swap roles. Maximize a normal app on each display to check the bar reservation. Unplug the selected display with Machitan running; check all surfaces and the reservation on the primary. Remove the launch flag and check normal startup.
 
 ## Before v0.9.2 (history, short)
 

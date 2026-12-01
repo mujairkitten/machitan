@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace Machitan.Interop;
@@ -28,6 +30,63 @@ internal static partial class User32
     [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetMonitorInfo(nint monitor, ref MONITORINFO info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private unsafe struct MONITORINFOEXW
+    {
+        public MONITORINFO Info;
+        public fixed char Device[32];
+    }
+
+    internal readonly record struct SpikeDisplay(nint Handle, string Name, RECT Bounds, RECT Work, bool Primary);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    private static partial int GetSpikeMonitorInfo(nint monitor, ref MONITORINFOEXW info);
+
+    internal static unsafe List<SpikeDisplay> EnumerateSpikeDisplays()
+    {
+        var displays = new List<SpikeDisplay>();
+        GCHandle state = GCHandle.Alloc(displays);
+        try
+        {
+            if (!EnumDisplayMonitors(0, 0, &OnSpikeDisplay, GCHandle.ToIntPtr(state)))
+            {
+                displays.Clear();
+            }
+        }
+        finally
+        {
+            state.Free();
+        }
+
+        return displays;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int OnSpikeDisplay(nint monitor, nint dc, RECT* clip, nint state)
+    {
+        try
+        {
+            var info = new MONITORINFOEXW();
+            info.Info.cbSize = sizeof(MONITORINFOEXW);
+            if (GCHandle.FromIntPtr(state).Target is List<SpikeDisplay> displays
+                && GetSpikeMonitorInfo(monitor, ref info) != 0
+                && info.Info.rcMonitor.Width > 0 && info.Info.rcMonitor.Height > 0)
+            {
+                var device = new ReadOnlySpan<char>(info.Device, 32);
+                int end = device.IndexOf('\0');
+                string name = new string(end >= 0 ? device[..end] : device);
+                displays.Add(new SpikeDisplay(monitor, name, info.Info.rcMonitor, info.Info.rcWork, (info.Info.dwFlags & 1) != 0));
+            }
+
+            return 1;
+        }
+        catch
+        {
+            // Do not let a managed exception cross the native callback boundary.
+            return 0;
+        }
+    }
 
     /// <summary>The whole screen the window is on (or the main screen when the window is 0). Physical pixels.</summary>
     internal static bool TryGetMonitorRect(nint hwnd, out RECT monitorRect)

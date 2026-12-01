@@ -283,13 +283,25 @@ public abstract partial class CornerWidgetWindow : Window
         try
         {
             nint bar = Host.BarHandle;
-            if (!User32.TryGetWorkArea(bar != 0 ? bar : Hwnd, out RECT work))
+            RECT work;
+            double scale;
+            bool sharesBarMonitor = true;
+            if (Host.MonitorSpike is { } spike && spike.Corners.TryPrepare(Hwnd, out User32.SpikeDisplay display, out scale))
             {
-                return;
+                work = display.Work;
+                sharesBarMonitor = Host.BarMonitorBounds.SameAs(display.Bounds);
             }
+            else
+            {
+                nint near = bar != 0 ? bar : Hwnd;
+                if (!User32.TryGetWorkArea(near, out work))
+                {
+                    return;
+                }
 
-            uint dpi = User32.GetDpiForWindow(bar != 0 ? bar : Hwnd);
-            double scale = (dpi == 0 ? 96 : dpi) / 96.0;
+                uint dpi = User32.GetDpiForWindow(near);
+                scale = (dpi == 0 ? 96 : dpi) / 96.0;
+            }
 
             ScreenCorner corner = Corner;
             bool left = corner is ScreenCorner.TopLeft or ScreenCorner.BottomLeft;
@@ -312,12 +324,13 @@ public abstract partial class CornerWidgetWindow : Window
             int row = (int)Math.Round(Host.CornerRowWidth(corner) * scale);
             // Beside a docked sidebar on this side, or at the screen's edge past it while it
             // leaves room for the indicators (ShellHost.CornerSideEdge).
-            int start = left ? Host.CornerSideEdge(true, work.Left) + side : Host.CornerSideEdge(false, work.Right) - side;
+            int workEdge = left ? work.Left : work.Right;
+            int start = (sharesBarMonitor ? Host.CornerSideEdge(left, workEdge) : workEdge) + (left ? side : -side);
 
             // Visible top of the widgets' row (the window starts one pad above it).
             int lineTop;
             RECT barRect = Host.BarRect;
-            if (Host.BarOnEdge(top))
+            if (sharesBarMonitor && Host.BarOnEdge(top))
             {
                 int bandTop = ((barRect.Top + barRect.Bottom) / 2) - (line / 2);
                 bool clear = left ? start + row + gap <= barRect.Left : start - row - gap >= barRect.Right;
@@ -341,7 +354,7 @@ public abstract partial class CornerWidgetWindow : Window
             else
             {
                 // The free edge: in Machitan's strip when one is kept there, else the work area.
-                RECT? strip = Host.StripOn(top);
+                RECT? strip = sharesBarMonitor ? Host.StripOn(top) : null;
                 lineTop = top
                     ? (strip?.Top ?? work.Top) + edge
                     : (strip?.Bottom ?? work.Bottom) - edge - line;
@@ -359,13 +372,19 @@ public abstract partial class CornerWidgetWindow : Window
                 OnCornerChanged(left);
             }
 
-            if (rect.SameAs(_placed))
+            if (rect.SameAs(_placed) && (Host.MonitorSpike is null
+                || (User32.GetWindowRect(Hwnd, out RECT current) && rect.SameAs(current))))
             {
                 return;
             }
 
+            if (!User32.SetWindowPos(Hwnd, User32.HWND_TOPMOST, x, y, width, height, User32.SWP_NOACTIVATE))
+            {
+                Log.Warn(_name + ": Windows refused the window position.");
+                return;
+            }
+
             _placed = rect;
-            User32.SetWindowPos(Hwnd, User32.HWND_TOPMOST, x, y, width, height, User32.SWP_NOACTIVATE);
             _cutter.Invalidate();
             OnPlaced();
         }
@@ -587,7 +606,14 @@ public abstract partial class CornerWidgetWindow : Window
             DispatcherQueue.TryEnqueue(() =>
             {
                 _placed = default;
-                Place();
+                if (Host.MonitorSpike is not null)
+                {
+                    Host.LayoutCorners();
+                }
+                else
+                {
+                    Place();
+                }
             });
         }
         else if (message == User32.WM_SETTINGCHANGE && wParam == (nint)User32.SPI_SETDESKWALLPAPER)

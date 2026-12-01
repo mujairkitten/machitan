@@ -20,7 +20,7 @@ internal sealed class AppBarHost
     private uint _edge;
     private RECT _monitor;
     private int _thickness;
-    private RECT _granted;
+    private RECT? _granted;
     private long _lastSetTick;
 
     internal AppBarHost(nint hwnd, uint callbackMessage)
@@ -39,8 +39,14 @@ internal sealed class AppBarHost
     /// Returns the strip Windows granted (it can be shifted by other app bars), or null when
     /// registration was refused.
     /// </summary>
-    internal RECT? Reserve(uint edge, RECT monitor, int thickness, bool force)
+    internal RECT? Reserve(uint edge, RECT monitor, int thickness, bool force, bool checkMonitor)
     {
+        if (!force && (_registered || (checkMonitor && _monitor.Width > 0))
+            && edge == _edge && thickness == _thickness && monitor.SameAs(_monitor))
+        {
+            return _granted;
+        }
+
         if (!_registered)
         {
             APPBARDATA registration = NewData();
@@ -52,13 +58,7 @@ internal sealed class AppBarHost
             }
 
             _registered = true;
-            force = true;
             Log.Info("AppBar registered.");
-        }
-
-        if (!force && edge == _edge && thickness == _thickness && monitor.SameAs(_monitor))
-        {
-            return _granted;
         }
 
         APPBARDATA data = NewData();
@@ -86,12 +86,26 @@ internal sealed class AppBarHost
             data.rc.Top = data.rc.Bottom - thickness;
         }
 
-        Shell32.SHAppBarMessage(Shell32.ABM_SETPOS, ref data);
+        RECT? granted = null;
+        if (!checkMonitor || IsOnMonitor(data.rc, monitor))
+        {
+            Shell32.SHAppBarMessage(Shell32.ABM_SETPOS, ref data);
+            if (!checkMonitor || IsOnMonitor(data.rc, monitor))
+            {
+                granted = data.rc;
+            }
+        }
+
+        if (granted is null)
+        {
+            Release();
+            Log.Warn("Multi-monitor spike: Explorer did not grant a bar strip on the requested display; the bar is placed without a reservation.");
+        }
 
         _edge = edge;
         _monitor = monitor;
         _thickness = thickness;
-        _granted = data.rc;
+        _granted = granted;
         _lastSetTick = Environment.TickCount64;
         return _granted;
     }
@@ -99,6 +113,8 @@ internal sealed class AppBarHost
     /// <summary>Gives the reserved strip back. Safe to call when nothing is reserved.</summary>
     internal void Release()
     {
+        _monitor = default;
+        _granted = null;
         if (!_registered)
         {
             return;
@@ -109,6 +125,13 @@ internal sealed class AppBarHost
         _registered = false;
         _lastSetTick = Environment.TickCount64;
         Log.Info("AppBar released.");
+    }
+
+    private static bool IsOnMonitor(RECT strip, RECT monitor)
+    {
+        return strip.Width > 0 && strip.Height > 0
+            && strip.Left >= monitor.Left && strip.Right <= monitor.Right
+            && strip.Top >= monitor.Top && strip.Bottom <= monitor.Bottom;
     }
 
     private APPBARDATA NewData()

@@ -70,18 +70,7 @@ internal sealed class StartButtonPictures
     /// <summary>Follows the pointer on the button.</summary>
     internal void Attach(Button button)
     {
-        var transparent = new SolidColorBrush(Colors.Transparent);
-        if (_hovered is not null)
-        {
-            button.Resources["ButtonBackgroundPointerOver"] = transparent;
-            button.Resources["ButtonBorderBrushPointerOver"] = transparent;
-        }
-
-        if (_pressed is not null)
-        {
-            button.Resources["ButtonBackgroundPressed"] = transparent;
-            button.Resources["ButtonBorderBrushPressed"] = transparent;
-        }
+        HideTiles(button);
 
         button.PointerEntered += (_, _) =>
         {
@@ -111,6 +100,23 @@ internal sealed class StartButtonPictures
             _down = false;
             Show();
         }), handledEventsToo: true);
+    }
+
+    /// <summary>No hover or press tile behind a state that has its own picture.</summary>
+    internal void HideTiles(Button button)
+    {
+        var transparent = new SolidColorBrush(Colors.Transparent);
+        if (_hovered is not null)
+        {
+            button.Resources["ButtonBackgroundPointerOver"] = transparent;
+            button.Resources["ButtonBorderBrushPointerOver"] = transparent;
+        }
+
+        if (_pressed is not null)
+        {
+            button.Resources["ButtonBackgroundPressed"] = transparent;
+            button.Resources["ButtonBorderBrushPressed"] = transparent;
+        }
     }
 
     /// <summary>The Start menu is open (true) or closed: the pressed picture stays while it is open.</summary>

@@ -457,7 +457,7 @@ public sealed partial class BarWindow
             case DragKind.StartGroup when segmented && _startSegment is Grid startPill:
                 piece = startPill;
                 ghost = ScreenRectOf(startPill);
-                picture = startPill.Children[startPill.Children.Count - 1];
+                picture = startPill.Children[1]; // the content; Show Desktop may lie over it
                 pictureDip = new Windows.Foundation.Rect(0, 0, startPill.ActualWidth, startPill.ActualHeight);
                 radiusDip = pillRadius;
                 movedId = BarLayoutStore.StartId;
@@ -484,7 +484,7 @@ public sealed partial class BarWindow
             case DragKind.Bubble when segmented && press.Source is Grid bubblePill && IsOnBar(bubblePill) && press.BubbleId is string bubbleId:
                 piece = bubblePill;
                 ghost = ScreenRectOf(bubblePill);
-                picture = bubblePill.Children[bubblePill.Children.Count - 1];
+                picture = bubblePill.Children[1];
                 pictureDip = new Windows.Foundation.Rect(0, 0, bubblePill.ActualWidth, bubblePill.ActualHeight);
                 radiusDip = pillRadius;
                 movedId = bubbleId;
@@ -1190,7 +1190,9 @@ public sealed partial class BarWindow
     {
         // With a mouse, the drag ends when the button is let go (read on each tick), even if
         // Windows took the pointer away. Touch and pen have no button to read: put back.
-        if (_drag is { Mouse: false })
+        // The button losing the pointer to the bar bubbles up here too; only the bar's own loss counts.
+        if (_drag is { Mouse: false }
+            && (ReferenceEquals(e.OriginalSource, Root) || Root.PointerCaptures is not { Count: > 0 }))
         {
             EndDrag(apply: false);
         }

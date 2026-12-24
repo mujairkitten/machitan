@@ -27,6 +27,7 @@ public sealed partial class BarWindow
     private DispatcherQueueTimer? _indicatorTimer;
     private NetworkMonitor? _barNetwork;
     private VolumeService? _barVolume;
+    private int _barVolumeTicks;
     private NetworkState _barNet;
     private FontIcon? _barNetIcon;
     private FontIcon? _barVolumeIcon;
@@ -78,6 +79,13 @@ public sealed partial class BarWindow
         _indicatorTimer.Interval = TimeSpan.FromSeconds(1);
         _indicatorTimer.Tick += (_, _) =>
         {
+            // The default output device can change: look it up again every 5 seconds.
+            if (++_barVolumeTicks >= 5)
+            {
+                _barVolumeTicks = 0;
+                _barVolume?.Connect();
+            }
+
             UpdateRingIndicator();
             UpdateClockIndicator();
         };

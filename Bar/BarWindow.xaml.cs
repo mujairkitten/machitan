@@ -91,6 +91,7 @@ public sealed partial class BarWindow : Window
     private bool _placing;
     private bool _closing;
     private string _barLook = string.Empty;
+    private bool _builtDark;
     private readonly string? _fixedDisplay;
 
     internal BarWindow(ShellHost host, string? fixedDisplay = null)
@@ -118,6 +119,9 @@ public sealed partial class BarWindow : Window
 
         // The first real layout pass can change the measured width of the content.
         Root.Loaded += (_, _) => ApplyPlacement(forceReservation: false);
+
+        // Windows switching light/dark. Queued: BuildLayout sets the theme itself and must finish first.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(OnThemeChanged);
 
         // Segment sizes change with the dock; keep the window region in step.
         BarHost.LayoutUpdated += (_, _) => UpdateRegion();
@@ -492,8 +496,28 @@ public sealed partial class BarWindow : Window
     /// <summary>The accent colour changed (a new wallpaper, or Settings): the focused app's line and Show Desktop.</summary>
     private void OnAccentChanged()
     {
-        SyncDock(rebuild: false);
+        if (_closing)
+        {
+            return;
+        }
+
         UpdateDesktopStrip();
+        if (IsDragging)
+        {
+            _dockSyncPending = true;
+            return;
+        }
+
+        SyncDock(rebuild: false);
+    }
+
+    /// <summary>Fills and inks are built for one theme: build them again when it is no longer that one.</summary>
+    private void OnThemeChanged()
+    {
+        if (!_closing && _barLook.Length > 0 && IsDarkTheme() != _builtDark)
+        {
+            RebuildFills();
+        }
     }
 
     /// <summary>Remakes every segment fill, for when acrylic returns after Energy saver.</summary>
@@ -563,6 +587,9 @@ public sealed partial class BarWindow : Window
             settings.InfoLineShowTime,
             settings.InfoLineShowSeconds,
             settings.InfoLineShowWeather,
+            settings.WeatherUseManualPlace,
+            settings.WeatherLatitude,
+            settings.WeatherLongitude,
             settings.ShowStartOnBar,
             settings.ShowAppsOnBar,
             settings.TrayOnBar,

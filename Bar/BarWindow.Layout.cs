@@ -164,7 +164,8 @@ public sealed partial class BarWindow
                 _ => ElementTheme.Default,
             };
 
-            _host.Icons.DarkBar = IsDarkTheme();
+            _builtDark = IsDarkTheme();
+            _host.Icons.DarkBar = _builtDark;
 
             // Old acrylic fills are detached here, on the UI thread, before they are dropped.
             foreach (FrameworkElement oldFill in _fills)
@@ -1621,6 +1622,11 @@ public sealed partial class BarWindow
         if (_startButton is not null)
         {
             SetHeldBackground(_startButton, open);
+            if (!open)
+            {
+                // Letting go of the held background also drops the pictures' "no tile" brushes.
+                _startPictures?.HideTiles(_startButton);
+            }
         }
     }
 

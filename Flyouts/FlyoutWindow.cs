@@ -111,6 +111,9 @@ public abstract partial class FlyoutWindow : Window
 
         Activated += OnActivated;
         Host.Settings.Changed += OnSettingsChanged;
+        // Windows switching light/dark changes no Machitan setting. Queued: a running refresh finishes first.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(OnThemeChanged);
+        Root.Loaded += (_, _) => OnThemeChanged();
         Closed += (_, _) =>
         {
             Host.Settings.Changed -= OnSettingsChanged;
@@ -591,6 +594,28 @@ public abstract partial class FlyoutWindow : Window
         }
     }
 
+    private void OnThemeChanged()
+    {
+        try
+        {
+            if (_subclass is null)
+            {
+                return;
+            }
+
+            bool was = IsDark;
+            ApplyLook(force: false);
+            if (was != IsDark)
+            {
+                OnSettingsApplied(Host.Settings.Current);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Flyout: the new theme could not be applied.", ex);
+        }
+    }
+
     /// <summary>Theme and fills. Fills are replaced only when their look changes (see SurfaceFill.Release).</summary>
     private void ApplyLook(bool force)
     {
@@ -606,7 +631,8 @@ public abstract partial class FlyoutWindow : Window
         {
             ThemeMode.Dark => true,
             ThemeMode.Light => false,
-            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+            _ => Root.ActualTheme == ElementTheme.Dark
+                || (Root.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark),
         };
 
         string fillLook = settings.EnableAcrylic + "|" + settings.Opacity.ToString(CultureInfo.InvariantCulture) + "|" + IsDark;

@@ -35,7 +35,8 @@ internal static class StartFolders
 
     private static readonly FontFamily FluentFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-    private static readonly StartFolder[] All =
+    // Made again at each use, so the names follow a language change.
+    private static StartFolder[] All => new StartFolder[]
     {
         new("Settings", Strings.FolderSettings, s => s.FolderSettings, (s, v) => s.FolderSettings = v, "ms-settings:"),
         new("Explorer", Strings.FolderExplorer, s => s.FolderExplorer, (s, v) => s.FolderExplorer = v, "explorer.exe"),
@@ -52,10 +53,11 @@ internal static class StartFolders
     /// <summary>Every button, in the order set in Settings.</summary>
     internal static List<StartFolder> InOrder(ShellSettings settings)
     {
-        var ordered = new List<StartFolder>(All.Length);
+        StartFolder[] all = All;
+        var ordered = new List<StartFolder>(all.Length);
         foreach (string id in ShellSettings.ParseFolderOrder(settings.FolderOrder))
         {
-            StartFolder? folder = Array.Find(All, f => f.Id == id);
+            StartFolder? folder = Array.Find(all, f => f.Id == id);
             if (folder is not null)
             {
                 ordered.Add(folder);

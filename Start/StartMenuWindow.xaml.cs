@@ -177,6 +177,7 @@ public sealed partial class StartMenuWindow : Window
     private Button? _updateBadge;
     private string _query = string.Empty;
     private string _folderLook = string.Empty;
+    private string _language = string.Empty;
     private int _popupsOpen;
     private DispatcherQueueTimer? _pressWatch;
     private bool _buttonWasDown;
@@ -242,6 +243,7 @@ public sealed partial class StartMenuWindow : Window
 
         // Text from the string table (the XAML's own text is the English fallback).
         ApplyChromeText();
+        _language = _host.Settings.Current.Language;
 
         ScrollbarAutoHide.Attach(PinnedScroller);
         ScrollbarAutoHide.Attach(AppsList);
@@ -312,6 +314,9 @@ public sealed partial class StartMenuWindow : Window
 
         Activated += OnActivated;
         Closed += (_, _) => CleanUp();
+        // Windows switching light/dark changes no Machitan setting. Queued: a running refresh finishes first.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(OnThemeChanged);
+        Root.Loaded += (_, _) => OnThemeChanged();
 
         _host.Catalog.Changed += OnCatalogChanged;
         _host.StartPins.Changed += OnPinsChanged;
@@ -1134,6 +1139,19 @@ public sealed partial class StartMenuWindow : Window
         }
 
         ApplyLook();
+
+        // SearchActions makes a new list after a settings change: drop the old rows.
+        _actionRows.Clear();
+        if (current.Language != _language)
+        {
+            // Rows, headings and folder buttons keep their text: build them again.
+            _language = current.Language;
+            _folderLook = string.Empty;
+            ApplyChromeText();
+            RebuildApps();
+            ShowUpdateBadge();
+        }
+
         BuildFolders();
         ShellSettings settings = _host.Settings.Current;
         _host.Usage.SetOn(settings.StartMostUsed);
@@ -1145,6 +1163,21 @@ public sealed partial class StartMenuWindow : Window
         else
         {
             ApplyMostUsedFold();
+        }
+    }
+
+    private void OnThemeChanged()
+    {
+        try
+        {
+            if (!_cleanedUp)
+            {
+                ApplyLook();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Start: the new theme could not be applied.", ex);
         }
     }
 
@@ -1162,7 +1195,8 @@ public sealed partial class StartMenuWindow : Window
         {
             ThemeMode.Dark => true,
             ThemeMode.Light => false,
-            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+            _ => Root.ActualTheme == ElementTheme.Dark
+                || (Root.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark),
         };
 
         // Replace the fills only when their look changes, not on every settings change.
@@ -2138,6 +2172,12 @@ public sealed partial class StartMenuWindow : Window
     /// <summary>An action's row, kept between keystrokes: the same action gets the same row instead of a new one each time.</summary>
     private Button ActionRow(SearchAction action)
     {
+        // A calculator answer is new at every keystroke: never kept.
+        if (action.IsAnswer)
+        {
+            return CreateActionRow(action);
+        }
+
         if (!_actionRows.TryGetValue(action, out Button? row))
         {
             row = CreateActionRow(action);
@@ -2213,37 +2253,13 @@ public sealed partial class StartMenuWindow : Window
             _alphaChildren.Clear();
             _letterHeaders.Clear();
             _byPath.Clear();
+            _asking = null;
 
-            var byLetter = new Dictionary<string, List<AppRow>>(StringComparer.Ordinal);
             foreach (AppEntry app in _host.Catalog.Apps)
             {
                 AppRow row = CreateAppRow(app);
                 _appRows.Add(row);
                 _byPath.TryAdd(app.ToPin().Path, app);
-                string letter = LetterOf(app.Name);
-                if (!byLetter.TryGetValue(letter, out List<AppRow>? rows))
-                {
-                    rows = new List<AppRow>();
-                    byLetter[letter] = rows;
-                }
-
-                rows.Add(row);
-            }
-
-            var folderLetters = new HashSet<string>(StringComparer.Ordinal);
-            foreach (AllAppsFolder folder in _host.AllAppsFolders.Folders)
-            {
-                folderLetters.Add(LetterOf(folder.Name));
-            }
-
-            foreach (string letter in Letters)
-            {
-                if (!byLetter.ContainsKey(letter) && !folderLetters.Contains(letter))
-                {
-                    continue;
-                }
-
-                _letterHeaders[letter] = CreateLetterHeader(letter);
             }
 
             BuildAlphaChildren();
@@ -2313,13 +2329,18 @@ public sealed partial class StartMenuWindow : Window
             bool hasFolders = foldersByLetter.TryGetValue(letter, out List<AllAppsFolder>? folders);
             if (!hasApps && !hasFolders)
             {
+                _letterHeaders.Remove(letter);
                 continue;
             }
 
-            if (_letterHeaders.TryGetValue(letter, out Button? header))
+            // Made here too: a new or renamed folder can start a letter no app has.
+            if (!_letterHeaders.TryGetValue(letter, out Button? header))
             {
-                _alphaChildren.Add(header);
+                header = CreateLetterHeader(letter);
+                _letterHeaders[letter] = header;
             }
+
+            _alphaChildren.Add(header);
 
             var entries = new List<(string Name, AppRow? Row, AllAppsFolder? Folder)>();
             if (hasApps)
@@ -3753,6 +3774,10 @@ public sealed partial class StartMenuWindow : Window
         }
 
         string before = folder.Name;
+
+        // Kept here: closing the folder view clears the fields before the box loses focus.
+        Grid header = _folderHeader;
+        TextBlock nameText = _folderNameText;
         var box = new TextBox
         {
             Text = before,
@@ -3764,8 +3789,8 @@ public sealed partial class StartMenuWindow : Window
         };
         AutomationProperties.SetName(box, Strings.StartFolderName);
         Grid.SetColumn(box, 1);
-        _folderNameText.Visibility = Visibility.Collapsed;
-        _folderHeader.Children.Add(box);
+        nameText.Visibility = Visibility.Collapsed;
+        header.Children.Add(box);
 
         bool done = false;
         void Finish(bool keep)
@@ -3777,8 +3802,8 @@ public sealed partial class StartMenuWindow : Window
 
             done = true;
             string typed = box.Text.Trim();
-            _folderHeader.Children.Remove(box);
-            _folderNameText.Visibility = Visibility.Visible;
+            header.Children.Remove(box);
+            nameText.Visibility = Visibility.Visible;
             if (keep && typed.Length > 0 && typed != before)
             {
                 _host.StartFolders.RenameFolder(folder.Id, typed);

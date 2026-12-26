@@ -44,6 +44,7 @@ public sealed partial class SettingsWindow : Window
     private TextBlock? _statusText;
     private bool _refreshing;
     private bool _builtDark;
+    private bool _closed;
 
     /// <summary>Redraws About's update row; set while the About page shows.</summary>
     private Action? _updateRefresh;
@@ -99,12 +100,17 @@ public sealed partial class SettingsWindow : Window
         _host.Accent.Changed += OnAccentChanged;
         Closed += (_, _) =>
         {
+            _closed = true;
             FlushSlider();
             _host.Settings.Changed -= OnSettingsChanged;
             _host.Updates.Changed -= OnUpdatesChanged;
             Languages.Changed -= OnLanguageChanged;
             _host.Accent.Changed -= OnAccentChanged;
         };
+
+        // Windows switching light/dark changes no Machitan setting. Queued: a running refresh finishes first.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(OnThemeChanged);
+        Root.Loaded += (_, _) => OnThemeChanged();
     }
 
     /// <summary>The language changed while the window is open: every label is read again, in place.</summary>
@@ -2836,6 +2842,9 @@ public sealed partial class SettingsWindow : Window
                 }
             }
 
+            // The window's theme first: IsDark reads it for Automatic.
+            ApplyTheme();
+
             if (_builtDark != IsDark())
             {
                 // Card colours depend on the theme: rebuild the page, keeping the scroll position.
@@ -2850,12 +2859,25 @@ public sealed partial class SettingsWindow : Window
                     refresh();
                 }
             }
-
-            ApplyTheme();
         }
         finally
         {
             _refreshing = false;
+        }
+    }
+
+    private void OnThemeChanged()
+    {
+        try
+        {
+            if (!_closed && _builtDark != IsDark())
+            {
+                OnSettingsChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Settings: the new theme could not be applied.", ex);
         }
     }
 
@@ -2911,7 +2933,8 @@ public sealed partial class SettingsWindow : Window
         {
             ThemeMode.Dark => true,
             ThemeMode.Light => false,
-            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+            _ => Root.ActualTheme == ElementTheme.Dark
+                || (Root.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark),
         };
     }
 

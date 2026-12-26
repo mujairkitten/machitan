@@ -108,6 +108,9 @@ public abstract partial class CornerWidgetWindow : Window
         Host.Settings.Changed += OnSettingsChanged;
         Host.FullScreenChanged += OnFullScreenChanged;
         Host.Custom.Changed += OnCustomChanged;
+        // Windows switching light/dark changes no Machitan setting. Queued: a running refresh finishes first.
+        Root.ActualThemeChanged += (_, _) => DispatcherQueue.TryEnqueue(OnThemeChanged);
+        Root.Loaded += (_, _) => OnThemeChanged();
         Closed += (_, _) =>
         {
             _closed = true;
@@ -549,6 +552,21 @@ public abstract partial class CornerWidgetWindow : Window
     {
     }
 
+    private void OnThemeChanged()
+    {
+        try
+        {
+            if (!_closed && IsDark != (Root.ActualTheme == ElementTheme.Dark))
+            {
+                ApplySettings();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("Corner widget: the new theme could not be applied.", ex);
+        }
+    }
+
     private void ApplySettings()
     {
         ShellSettings settings = Host.Settings.Current;
@@ -563,7 +581,8 @@ public abstract partial class CornerWidgetWindow : Window
         {
             ThemeMode.Dark => true,
             ThemeMode.Light => false,
-            _ => Application.Current.RequestedTheme == ApplicationTheme.Dark,
+            _ => Root.ActualTheme == ElementTheme.Dark
+                || (Root.ActualTheme == ElementTheme.Default && Application.Current.RequestedTheme == ApplicationTheme.Dark),
         };
 
         double size = SizeOf(settings);

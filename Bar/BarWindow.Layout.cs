@@ -101,6 +101,7 @@ public sealed partial class BarWindow
     private bool _barHovered;
     private bool _desktopNear;
     private bool _desktopHovered;
+    private bool _desktopFocused;
     private bool _trayBoxOpen;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _desktopPeekTimer;
     private bool _desktopPeeking;
@@ -232,7 +233,9 @@ public sealed partial class BarWindow
 
             // The bar (two stacked bars: the lower one, with the open apps).
             FrameworkElement main;
-            switch (mode)
+            // A lower line with nothing on it gets no empty pill.
+            bool lowerEmpty = _builtIds.Count == 0 && ringIndicator is null && clockIndicator is null;
+            switch (lowerEmpty && mode == TaskbarMode.Joined ? TaskbarMode.Segmented : mode)
             {
                 case TaskbarMode.Joined:
                 {
@@ -396,6 +399,9 @@ public sealed partial class BarWindow
                 var top = new Grid { Height = PillHeightDip() };
                 top.Children.Add(pinnedLine);
                 main.HorizontalAlignment = mode == TaskbarMode.Classic ? HorizontalAlignment.Stretch : AlignmentOf(settings.DockAlignment);
+
+                // With nothing open the lower line is empty; it still keeps its place.
+                main.MinHeight = PillHeightDip();
                 var lines = new StackPanel
                 {
                     Orientation = Orientation.Vertical,
@@ -571,15 +577,15 @@ public sealed partial class BarWindow
         StartButtonPictures? pictures = settings.CustomStartButton
             ? StartButtonPictures.Load(settings, logoWidth, logoHeight)
             : null;
-        UIElement face = pictures is not null
-            ? pictures.Content
-            : new Machitan.Controls.MachitanLogo
-            {
-                Width = logoWidth,
-                Height = logoHeight,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
-            };
+        UIElement Logo() => new Machitan.Controls.MachitanLogo
+        {
+            Width = logoWidth,
+            Height = logoHeight,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+
+        UIElement face = pictures is not null ? pictures.Content : Logo();
         Button start = MakeBarButton(face, Strings.BarStart);
         if (start.Width < logoWidth + 12)
         {
@@ -587,8 +593,16 @@ public sealed partial class BarWindow
             start.CornerRadius = new CornerRadius(ButtonRadius(start.Height, start.Width));
         }
 
-        pictures?.Attach(start);
+        AutomationProperties.SetAutomationId(start, "BarStart");
         _startPictures = pictures;
+        pictures?.Attach(start, () =>
+        {
+            start.Content = Logo();
+            if (ReferenceEquals(_startPictures, pictures))
+            {
+                _startPictures = null;
+            }
+        });
 
         // Pressed while Start is open (also when the bar is rebuilt with Start open); the
         // background is applied below, once _startButton is set.
@@ -653,6 +667,7 @@ public sealed partial class BarWindow
                     FontSize = settings.IconSize * 0.8,
                 };
                 Button search = MakeBarButton(glyph, Strings.BarSearch);
+                AutomationProperties.SetAutomationId(search, "BarSearch");
                 search.Click += (_, _) =>
                 {
                     if (_host.Custom.IsOn)
@@ -716,9 +731,9 @@ public sealed partial class BarWindow
         return Math.Max(Math.Min(pillRadius - gap, most), 4);
     }
 
-    /// <summary>A bare bar button: content at the exact centre, no tile at rest, a background only on hover or focus.</summary>
     /// <summary>
-    /// A bar button. Pressed, <paramref name="pressTarget"/> (its content when not given)
+    /// A bare bar button: content at the exact centre, no tile at rest, a background only on
+    /// hover or focus. Pressed, <paramref name="pressTarget"/> (its content when not given)
     /// shrinks a little and springs back when let go, unless animations are off.
     /// </summary>
     private Button MakeBarButton(UIElement content, string name, Func<UIElement?>? pressTarget = null)
@@ -835,7 +850,7 @@ public sealed partial class BarWindow
         }
 
         // Custom mode never leaves the bar empty; should the settings say so anyway, Start stays.
-        if (shown.Count == 0)
+        if (shown.Count == 0 && TopBubbles(arranged).Count == 0)
         {
             shown.Add(BarLayoutStore.StartId);
         }
@@ -1215,6 +1230,7 @@ public sealed partial class BarWindow
         if (_trayChevron is null)
         {
             Button chevron = MakeBarButton(new Border(), Strings.ShowHiddenIcons);
+            AutomationProperties.SetAutomationId(chevron, "BarTrayChevron");
             chevron.Width = Math.Max(28, _host.Settings.Current.IconSize + 4);
 
             // Rounded for its own (narrower) width, so its hover background is not an oval.
@@ -1274,6 +1290,7 @@ public sealed partial class BarWindow
         if (!_trayButtons.TryGetValue(icon.Key, out Button? button))
         {
             button = MakeBarButton(new Border(), Strings.TrayIcon);
+            AutomationProperties.SetAutomationId(button, "BarTray_" + icon.Key);
             button.Width = Math.Max(28, _host.Settings.Current.IconSize + 8);
             button.CornerRadius = new CornerRadius(ButtonRadius(button.Height, button.Width));
             button.Tag = new TrayTileTag(icon);
@@ -1436,6 +1453,11 @@ public sealed partial class BarWindow
             IsHitTestVisible = false,
         };
 
+        // A new strip is under no pointer and has no focus yet.
+        _desktopHovered = false;
+        _desktopNear = false;
+        _desktopFocused = false;
+
         var transparent = new SolidColorBrush(Colors.Transparent);
         var button = new Button
         {
@@ -1461,6 +1483,19 @@ public sealed partial class BarWindow
 
         AutomationProperties.SetName(button, Strings.ShowDesktop);
         ToolTipService.SetToolTip(button, Strings.ShowDesktop);
+        AutomationProperties.SetAutomationId(button, "BarShowDesktop");
+
+        // Reached with the keyboard, the line shows too.
+        button.GotFocus += (_, _) =>
+        {
+            _desktopFocused = button.FocusState == FocusState.Keyboard;
+            UpdateDesktopStrip();
+        };
+        button.LostFocus += (_, _) =>
+        {
+            _desktopFocused = false;
+            UpdateDesktopStrip();
+        };
 
         button.PointerEntered += (_, _) =>
         {
@@ -1500,7 +1535,7 @@ public sealed partial class BarWindow
         }
 
         bool shown = _host.Desktop.IsDesktopShown;
-        _desktopButton.Opacity = shown || (_barHovered && _desktopNear) || _desktopHovered || _hasTouch ? 1 : 0;
+        _desktopButton.Opacity = shown || (_barHovered && _desktopNear) || _desktopHovered || _desktopFocused || _hasTouch ? 1 : 0;
 
         bool dark = IsDarkTheme();
         Windows.UI.Color color;

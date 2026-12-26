@@ -68,9 +68,22 @@ internal sealed class StartButtonPictures
     }
 
     /// <summary>Follows the pointer on the button.</summary>
-    internal void Attach(Button button)
+    internal void Attach(Button button, Action fallBack)
     {
         HideTiles(button);
+
+        // A damaged picture file only fails once it is loaded: undo, so the button is not blank.
+        if (_normal is BitmapImage normal)
+        {
+            normal.ImageFailed += (_, _) =>
+            {
+                button.Resources.Remove("ButtonBackgroundPointerOver");
+                button.Resources.Remove("ButtonBorderBrushPointerOver");
+                button.Resources.Remove("ButtonBackgroundPressed");
+                button.Resources.Remove("ButtonBorderBrushPressed");
+                fallBack();
+            };
+        }
 
         button.PointerEntered += (_, _) =>
         {

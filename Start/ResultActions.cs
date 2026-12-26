@@ -188,6 +188,8 @@ internal sealed class ResultActions
         Button confirm = TextButton(Strings.Uninstall);
         PaintAccent(confirm, _host.Accent.Current);
         Button cancel = TextButton(Strings.Cancel);
+        AutomationProperties.SetAutomationId(confirm, "StartQuestionConfirm");
+        AutomationProperties.SetAutomationId(cancel, "StartQuestionCancel");
         buttons.Children.Add(confirm);
         buttons.Children.Add(cancel);
 
@@ -244,6 +246,8 @@ internal sealed class ResultActions
         Button confirm = TextButton(doLabel);
         PaintAccent(confirm, _host.Accent.Current);
         Button cancel = TextButton(Strings.Cancel);
+        AutomationProperties.SetAutomationId(confirm, "StartQuestionConfirm");
+        AutomationProperties.SetAutomationId(cancel, "StartQuestionCancel");
         buttons.Children.Add(confirm);
         buttons.Children.Add(cancel);
 
@@ -307,6 +311,7 @@ internal sealed class ResultActions
             BorderThickness = new Thickness(0),
         };
         AutomationProperties.SetName(button, name);
+        AutomationProperties.SetAutomationId(button, "StartResultAction_" + glyph);
         ToolTipService.SetToolTip(button, name);
         button.Click += (_, _) => onClick();
         strip.Children.Add(button);

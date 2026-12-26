@@ -106,6 +106,9 @@ public sealed partial class PreviewWindow : FlyoutWindow
     private string _pictureSignature = string.Empty;
     private bool _listShown;
 
+    /// <summary>How many windows the "more" card or line counts; 0 when there is none.</summary>
+    private int _rest;
+
     private nint _peekCandidate;
     private nint _peekWindow;
     private bool _peekWasMinimized;
@@ -504,7 +507,7 @@ public sealed partial class PreviewWindow : FlyoutWindow
             }
         }
 
-        if (!same || (shown < windows.Count && _moreBox.Visibility != Visibility.Visible))
+        if (!same || windows.Count - shown != _rest)
         {
             Show(_groupKey, _button);
         }
@@ -560,6 +563,7 @@ public sealed partial class PreviewWindow : FlyoutWindow
         }
 
         bool more = shown < count;
+        _rest = count - shown;
 
         // A volume row under the picture, for windows whose app is playing sound: when
         // any shown window has one, every card is taller by that row, so the strip stays even.
@@ -642,6 +646,7 @@ public sealed partial class PreviewWindow : FlyoutWindow
         }
 
         int rest = windows.Count - shown;
+        _rest = rest;
         _listMore.Text = rest > 0
             ? Fmt.F(rest == 1 ? Strings.PreviewMoreOne : Strings.PreviewMoreMany, rest)
             : string.Empty;
@@ -676,7 +681,7 @@ public sealed partial class PreviewWindow : FlyoutWindow
             shown++;
         }
 
-        if (shown != Math.Min(windows.Count, MaxRows) || (windows.Count > MaxRows) != (_listMore.Visibility == Visibility.Visible))
+        if (shown != Math.Min(windows.Count, MaxRows) || windows.Count - shown != _rest)
         {
             Show(_groupKey, _button);
         }

@@ -150,7 +150,8 @@ internal sealed class VolumeService
         }
     }
 
-    private void ReleaseVolume()
+    /// <summary>Lets the device's COM object go. Also for an owner that is done with this.</summary>
+    internal void ReleaseVolume()
     {
         if (_volume is not null)
         {

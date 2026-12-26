@@ -1255,7 +1255,15 @@ public sealed partial class BarWindow : Window
 
             bool overBar = _barRect.Contains(cursor, HoverSlackPx);
             bool startOpen = _host.IsPopupBar(this) && _host.StartMenu?.IsOpen == true;
-            if (overBar || atEdge || _menuOpen || startOpen || _host.PreviewShownOn(this) || _typing || IsDragging || _host.Custom.IsOn)
+            // A rebuild can remove the button a menu hangs on; then its Closed never comes.
+            if (_menuOpen && Root.XamlRoot is XamlRoot xaml
+                && Microsoft.UI.Xaml.Media.VisualTreeHelper.GetOpenPopupsForXamlRoot(xaml).Count == 0)
+            {
+                _menuOpen = false;
+            }
+
+            bool trayOpen = _host.IsPopupBar(this) && _trayBoxOpen;
+            if (overBar || atEdge || _menuOpen || trayOpen || startOpen || _host.PreviewShownOn(this) || _typing || IsDragging || _host.Custom.IsOn)
             {
                 if (now > _lastInsideTick)
                 {
@@ -1852,11 +1860,14 @@ public sealed partial class BarWindow : Window
         var customize = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = Strings.BarCustomize };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(customize, Strings.BarCustomizeName);
         customize.Click += (_, _) => _host.Custom.Enter();
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(customize, "BarMenuCustomize");
         var settings = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = Strings.BarSettings };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(settings, Strings.FolderMachitan);
         settings.Click += OnSettingsClicked;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(settings, "BarMenuSettings");
         var exit = new Microsoft.UI.Xaml.Controls.MenuFlyoutItem { Text = Strings.BarExit };
         exit.Click += OnExitClicked;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(exit, "BarMenuExit");
         menu.Items.Add(customize);
         menu.Items.Add(settings);
         menu.Items.Add(new Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator());

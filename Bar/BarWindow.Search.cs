@@ -67,6 +67,7 @@ public sealed partial class BarWindow
         }
 
         AutomationProperties.SetName(box, Strings.SearchBoxName);
+        AutomationProperties.SetAutomationId(box, "BarSearchBox");
         capsule.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => BeginTyping()), handledEventsToo: true);
         box.TextChanged += (_, _) => OnSearchTextChanged();
         box.PreviewKeyDown += OnSearchPreviewKeyDown;

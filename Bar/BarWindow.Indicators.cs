@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using Machitan.Config;
 using Machitan.Core;
 using Machitan.Interop;
@@ -38,6 +39,8 @@ public sealed partial class BarWindow
     private TextBlock? _barWeatherSymbol;
     private TextBlock? _barWeatherText;
     private bool _barWeatherWanted;
+    private Button? _barRingButton;
+    private Button? _barClockButton;
 
     /// <summary>Stops the indicator polling and lets the weather go. Called on every rebuild.</summary>
     private void StopIndicators()
@@ -51,7 +54,10 @@ public sealed partial class BarWindow
             _barNetwork = null;
         }
 
+        _barVolume?.ReleaseVolume();
         _barVolume = null;
+        _barRingButton = null;
+        _barClockButton = null;
         _barNetIcon = null;
         _barVolumeIcon = null;
         _barBatteryIcon = null;
@@ -125,7 +131,9 @@ public sealed partial class BarWindow
         };
 
         StackPanel row = Row(6, _barNetIcon, _barVolumeIcon, _barBatteryIcon, _barBatteryText);
-        Button button = MakeIndicatorButton(row, Strings.RingName);
+        Button button = MakeIndicatorButton(row, string.Empty);
+        AutomationProperties.SetAutomationId(button, "BarStatus");
+        _barRingButton = button;
         button.Click += (_, _) =>
         {
             if (_host.Custom.IsOn)
@@ -211,6 +219,29 @@ public sealed partial class BarWindow
                     _barBatteryText.Text = text;
                 }
             }
+
+            string batteryTip = hasBattery
+                ? Fmt.F(charging ? Strings.RingBatteryCharging : Strings.RingBattery, battery)
+                : Strings.RingNoBattery;
+            string networkTip = _barNet.Kind switch
+            {
+                NetworkKind.WifiConnected => Fmt.F(Strings.RingWifi, string.IsNullOrEmpty(_barNet.Name) ? "Wi-Fi" : _barNet.Name),
+                NetworkKind.WifiConnecting => Strings.RingWifiConnecting,
+                NetworkKind.WifiOff => Strings.RingWifiOff,
+                NetworkKind.Wired => Fmt.F(Strings.RingWired, string.IsNullOrEmpty(_barNet.Name) ? Strings.NetEthernet : _barNet.Name),
+                NetworkKind.NoSignal => Strings.RingWifiNotConnected,
+                _ => Strings.RingNetworkChecking,
+            };
+            string volumeTip = !known
+                ? Strings.RingVolumeNoDevice
+                : muted ? Strings.RingVolumeMuted : Fmt.F(Strings.RingVolume, percent);
+            string tip = batteryTip + "\n" + networkTip + "\n" + volumeTip;
+            if (_barRingButton is not null && ToolTipService.GetToolTip(_barRingButton) as string != tip)
+            {
+                ToolTipService.SetToolTip(_barRingButton, tip);
+                AutomationProperties.SetName(
+                    _barRingButton, Fmt.F(Strings.RingName, batteryTip + ". " + networkTip + ". " + volumeTip));
+            }
         }
         catch (Exception ex)
         {
@@ -265,6 +296,8 @@ public sealed partial class BarWindow
 
         StackPanel row = Row(6, lines, _barWeatherSymbol, _barWeatherText);
         Button button = MakeIndicatorButton(row, Strings.InfoLineName);
+        AutomationProperties.SetAutomationId(button, "BarClock");
+        _barClockButton = button;
         button.Click += (_, _) =>
         {
             if (_host.Custom.IsOn)
@@ -342,6 +375,19 @@ public sealed partial class BarWindow
                 {
                     _barWeatherText.Text = text;
                 }
+            }
+
+            string shown = string.Join(", ", new[]
+            {
+                settings.InfoLineShowTime ? _barClockTime.Text : null,
+                settings.InfoLineShowDate ? _barClockDate.Text : null,
+                reading is not null ? _barWeatherText.Text : null,
+            }.Where(part => !string.IsNullOrEmpty(part)));
+            // The spoken name only: a tooltip changed every second would keep closing.
+            string spoken = shown + ". " + Strings.InfoLineName;
+            if (_barClockButton is not null && AutomationProperties.GetName(_barClockButton) != spoken)
+            {
+                AutomationProperties.SetName(_barClockButton, spoken);
             }
         }
         catch (Exception ex)

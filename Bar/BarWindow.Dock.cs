@@ -28,14 +28,13 @@ namespace Machitan.Bar;
 /// Each button per the spec: a bare icon at the exact centre (padding zeroed), no tile behind
 /// it (a background only on hover or keyboard focus), and the running indicator placed from
 /// the centre: its top edge is half the icon + 4 DIP below the centre. 3 DIP tall, rounded;
-/// 14 DIP in accent for the focused app, 6 DIP translucent for running apps, none when the
-/// app is pinned but not running.
+/// 6 DIP translucent for running apps; none for the focused app (its background says it) or
+/// for a pinned app that is not running.
 /// </summary>
 public sealed partial class BarWindow
 {
     private const double IndicatorHeightDip = 3;
     private const double IndicatorGapDip = 4;
-    private const double FocusedIndicatorWidthDip = 14;
     private const double RunningIndicatorWidthDip = 6;
     private const double SelectionRingDip = 2;
 
@@ -467,6 +466,7 @@ public sealed partial class BarWindow
         }
 
         button.Tag = parts;
+        AutomationProperties.SetAutomationId(button, "BarApp_" + item.Key);
         button.Click += OnDockButtonClick;
         button.ContextFlyout = CreateDockMenu(parts);
 
@@ -565,6 +565,18 @@ public sealed partial class BarWindow
             return;
         }
 
+        double Measure()
+        {
+            BarHost.Measure(new Windows.Foundation.Size(double.PositiveInfinity, BarHeightDip()));
+            return BarHost.DesiredSize.Width;
+        }
+
+        // Nothing squeezed and all of it fits: there is nothing to work out again.
+        if (_labelCapDip >= LabelMaxWidthDip && !_overflowFocusedOnly && !_overflowIconOnly && Measure() <= availableDip)
+        {
+            return;
+        }
+
         _fittingLabels = true;
         try
         {
@@ -572,12 +584,6 @@ public sealed partial class BarWindow
             _overflowFocusedOnly = false;
             _overflowIconOnly = false;
             RefreshDockStates();
-
-            double Measure()
-            {
-                BarHost.Measure(new Windows.Foundation.Size(double.PositiveInfinity, BarHeightDip()));
-                return BarHost.DesiredSize.Width;
-            }
 
             double desired = Measure();
             for (int pass = 0; pass < 4 && desired > availableDip && _labelCapDip > LabelMinWidthDip; pass++)
@@ -832,10 +838,6 @@ public sealed partial class BarWindow
     }
 
     /// <summary>
-    /// Right-click menu: pin or unpin (one pin list serves the bar and the Start menu), close.
-    /// Built when it opens, from the button's current item.
-    /// </summary>
-    /// <summary>
     /// The button background gradient at a strength; alpha 0 hides it. Lighter at
     /// the top, fading down, white on dark and black on light.
     /// </summary>
@@ -909,6 +911,10 @@ public sealed partial class BarWindow
         };
     }
 
+    /// <summary>
+    /// Right-click menu: pin or unpin (one pin list serves the bar and the Start menu), close.
+    /// Built when it opens, from the button's current item.
+    /// </summary>
     private MenuFlyout CreateDockMenu(DockButtonParts parts)
     {
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };

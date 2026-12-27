@@ -82,6 +82,7 @@ internal sealed class WeatherService
     private readonly HashSet<object> _users = new();
     private bool _wanted;
     private bool _busy;
+    private int _generation;
     private (double Latitude, double Longitude)? _place;
     private DateTimeOffset _placeAt;
     private bool _manual;
@@ -145,6 +146,7 @@ internal sealed class WeatherService
 
         _manual = manual;
         _manualPlace = place;
+        _generation++;
         if (Current is not null)
         {
             Current = null;
@@ -260,14 +262,24 @@ internal sealed class WeatherService
         }
 
         _busy = true;
+        int generation = _generation;
         TimeSpan next = AfterFailure;
         try
         {
             (double Latitude, double Longitude)? place = await LocateAsync();
-            if (place is { } where)
+            if (generation != _generation)
+            {
+                // The place changed while locating: this result is for the old one.
+                next = TimeSpan.FromSeconds(1);
+            }
+            else if (place is { } where)
             {
                 WeatherReading? reading = await FetchAsync(where.Latitude, where.Longitude);
-                if (reading is not null)
+                if (generation != _generation)
+                {
+                    next = TimeSpan.FromSeconds(1);
+                }
+                else if (reading is not null)
                 {
                     bool first = Current is null;
                     Current = reading;

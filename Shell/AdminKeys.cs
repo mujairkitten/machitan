@@ -255,7 +255,14 @@ internal sealed class AdminKeys : IDisposable
         try
         {
             Directory.CreateDirectory(folder);
-            File.WriteAllText(xmlPath, TaskXml(exe), Encoding.Unicode);
+            // Held open with no write sharing until schtasks has read it: the file sits in
+            // a user-writable folder through the UAC wait, and must not be swapped then.
+            using var xmlFile = new FileStream(xmlPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            byte[] preamble = Encoding.Unicode.GetPreamble();
+            xmlFile.Write(preamble, 0, preamble.Length);
+            byte[] xmlBytes = Encoding.Unicode.GetBytes(TaskXml(exe));
+            xmlFile.Write(xmlBytes, 0, xmlBytes.Length);
+            xmlFile.Flush();
             int code = await RunSchtasksAsync("/create /tn \"" + TaskName + "\" /xml \"" + xmlPath + "\" /f", elevated: askWindows);
             if (code == 0)
             {

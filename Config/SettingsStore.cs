@@ -30,6 +30,10 @@ internal sealed class SettingsStore
     };
 
     private JsonObject _document = new(NodeOptions);
+
+    // Keys whose file value this build does not understand (a newer build's value, say):
+    // the raw node is kept and written back untouched until the user changes that setting.
+    private readonly System.Collections.Generic.HashSet<string> _unreadableKeys = new(StringComparer.OrdinalIgnoreCase);
     private string? _lastWrittenText;
     private FileSystemWatcher? _watcher;
 
@@ -47,6 +51,9 @@ internal sealed class SettingsStore
     {
         try
         {
+            // A hand edit saved moments ago may not have been picked up yet (the watcher
+            // debounces); read it first so this change does not write over it.
+            ReloadFromDisk();
             ShellSettings before = Current;
             ShellSettings next = before with { };
             change(next);
@@ -57,6 +64,11 @@ internal sealed class SettingsStore
             }
 
             Current = next;
+            foreach (string name in ChangedNames(before, next))
+            {
+                _unreadableKeys.Remove(name);
+            }
+
             Log.Info("Settings: changed in " + source + ": " + DescribeChanges(before, next) + ".");
             Save();
             Changed?.Invoke();
@@ -102,6 +114,7 @@ internal sealed class SettingsStore
             }
 
             _document = document;
+            _lastWrittenText = text;
             Current = ReadValues(document);
         }
         catch (Exception ex)
@@ -128,6 +141,15 @@ internal sealed class SettingsStore
         {
             ShellSettings s = Current;
             s.Normalize();
+
+            var preserved = new System.Collections.Generic.Dictionary<string, JsonNode?>(StringComparer.OrdinalIgnoreCase);
+            foreach (string key in _unreadableKeys)
+            {
+                if (_document.TryGetPropertyValue(key, out JsonNode? node))
+                {
+                    preserved[key] = node?.DeepClone();
+                }
+            }
 
             _document["Theme"] = s.Theme.ToString();
             _document["TaskbarMode"] = s.TaskbarMode.ToString();
@@ -253,6 +275,11 @@ internal sealed class SettingsStore
             _document["DesktopWallpaperByMonitor"] = s.DesktopWallpaperByMonitor;
             _document["DesktopIconView"] = s.DesktopIconView.ToString();
 
+            foreach (var pair in preserved)
+            {
+                _document[pair.Key] = pair.Value;
+            }
+
             string text = _document.ToJsonString(WriteOptions);
             AtomicFile.WriteAllText(AppPaths.SettingsFile, text);
             _lastWrittenText = text;
@@ -346,8 +373,9 @@ internal sealed class SettingsStore
         }
     }
 
-    private static ShellSettings ReadValues(JsonObject document)
+    private ShellSettings ReadValues(JsonObject document)
     {
+        _unreadableKeys.Clear();
         var s = new ShellSettings();
 
         if (TryEnum(document["Theme"], out ThemeMode theme))
@@ -471,6 +499,10 @@ internal sealed class SettingsStore
         {
             s.EnableAcrylic = acrylic;
         }
+        else
+        {
+            NoteUnreadable(document, "EnableAcrylic");
+        }
 
         if (TryBool(document["AcrylicRestorePending"], out bool restorePending))
         {
@@ -478,7 +510,7 @@ internal sealed class SettingsStore
         }
         else
         {
-            NoteUnreadable(document, "EnableAcrylic");
+            NoteUnreadable(document, "AcrylicRestorePending");
         }
 
         // One opacity before the split: it seeds both modes, then each mode's own
@@ -1296,7 +1328,7 @@ internal sealed class SettingsStore
 
     /// <summary>A key that is present but whose value is not understood keeps its default; say so.</summary>
     /// <summary>A true/false setting: set when the file has it, the default kept (and an odd value noted) when not.</summary>
-    private static void ReadBool(JsonObject document, string key, Action<bool> set)
+    private void ReadBool(JsonObject document, string key, Action<bool> set)
     {
         if (TryBool(document[key], out bool value))
         {
@@ -1308,7 +1340,7 @@ internal sealed class SettingsStore
         }
     }
 
-    private static void NoteUnreadable(JsonObject document, string key)
+    private void NoteUnreadable(JsonObject document, string key)
     {
         JsonNode? node = document[key];
         if (node is null)
@@ -1316,7 +1348,23 @@ internal sealed class SettingsStore
             return;
         }
 
-        Log.Warn("Settings: \"" + key + "\" has a value that is not understood (" + node.ToJsonString() + "); the default is used.");
+        _unreadableKeys.Add(key);
+        Log.Warn("Settings: \"" + key + "\" has a value that is not understood (" + node.ToJsonString() + "); the default is used and the value is kept in the file.");
+    }
+
+    private static System.Collections.Generic.List<string> ChangedNames(ShellSettings before, ShellSettings after)
+    {
+        var names = new System.Collections.Generic.List<string>();
+        foreach (System.Reflection.PropertyInfo property in typeof(ShellSettings).GetProperties(
+                     System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            if (!Equals(property.GetValue(before), property.GetValue(after)))
+            {
+                names.Add(property.Name);
+            }
+        }
+
+        return names;
     }
 
     /// <summary>Names every setting that differs, with its old and new value.</summary>
@@ -1395,7 +1443,7 @@ internal sealed class SettingsStore
         return false;
     }
 
-    private static void ReadString(JsonObject document, string name, Action<string> apply)
+    private void ReadString(JsonObject document, string name, Action<string> apply)
     {
         if (TryString(document[name], out string value))
         {

@@ -524,7 +524,7 @@ internal sealed class NowPlayingWidget : WidgetView
     {
         bool wanted = Host.Settings.Current.DynalandLyrics && OptionOn(LyricsKey, fallback: true)
             && media.HasMedia && media.HasTimeline && media.Title.Length > 0
-            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, Host.Settings.Current.LyricsExcluded);
+            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, _media?.PlayingFile(), Host.Settings.Current.LyricsExcluded);
         if (!wanted)
         {
             if (_lyricsKey.Length > 0 || _lyrics is not null)

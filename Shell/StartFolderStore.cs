@@ -152,6 +152,11 @@ internal sealed class StartFolderStore
     /// <summary>Adds a folder with these apps (in order) and returns its id.</summary>
     internal string CreateFolder(string name, string group, IEnumerable<PinnedApp> apps)
     {
+        if (_readFailed)
+        {
+            return string.Empty;
+        }
+
         // The caller passes the translated default ("New folder"); this is only a backstop.
         string clean = string.IsNullOrWhiteSpace(name) ? "New folder" : name.Trim();
         string id;
@@ -182,6 +187,11 @@ internal sealed class StartFolderStore
     /// <summary>Renames a folder; an empty name changes nothing. Returns false when nothing changed.</summary>
     internal bool RenameFolder(string id, string? name)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         StartAppFolder? folder = Find(id);
         string? clean = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         if (folder is null || clean is null || folder.Name == clean)
@@ -198,6 +208,11 @@ internal sealed class StartFolderStore
     /// <summary>Removes a folder (its apps are not unpinned by this; the caller moves them first).</summary>
     internal bool RemoveFolder(string id)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         StartAppFolder? folder = Find(id);
         if (folder is null)
         {
@@ -216,6 +231,11 @@ internal sealed class StartFolderStore
     /// </summary>
     internal bool AddApp(string id, PinnedApp app)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         StartAppFolder? folder = Find(id);
         if (folder is null || string.IsNullOrWhiteSpace(app.Path))
         {
@@ -241,6 +261,11 @@ internal sealed class StartFolderStore
     /// </summary>
     internal bool RemoveApp(string id, string path)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         StartAppFolder? folder = Find(id);
         if (folder is null)
         {
@@ -268,7 +293,7 @@ internal sealed class StartFolderStore
     /// </summary>
     internal void Rehome(IReadOnlyList<string> validGroups)
     {
-        if (validGroups.Count == 0)
+        if (_readFailed || validGroups.Count == 0)
         {
             return;
         }

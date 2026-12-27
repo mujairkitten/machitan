@@ -1083,7 +1083,7 @@ public sealed partial class QuickSettingsFlyout
             return;
         }
 
-        if (key is null && row.Entry.Secured && result is not (WifiConnectResult.Gone or WifiConnectResult.NoAccess))
+        if (key is null && row.Entry.Secured && result is not (WifiConnectResult.Gone or WifiConnectResult.NoAccess or WifiConnectResult.Unsupported))
         {
             // Windows has no key saved for it, or the saved one no longer works.
             row.Step = WifiStep.Key;

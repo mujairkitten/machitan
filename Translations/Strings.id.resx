@@ -2082,6 +2082,12 @@
 
   </data>
 
+  <data name="SetAcrylicNote" xml:space="preserve">
+
+    <value>Blur tidak tersedia saat Penghemat energi menyala. Akrilik kembali saat Penghemat energi mati.</value>
+
+  </data>
+
   <data name="SetAdminApps" xml:space="preserve">
 
     <value>Aplikasi yang berjalan sebagai administrator</value>
@@ -2682,7 +2688,7 @@
     <value>Lirik: jangan pernah cari untuk</value>
   </data>
   <data name="SetLyricsExcludedNote" xml:space="preserve">
-    <value>Satu per baris: aplikasi, situs, atau kata di judul atau artis. Yang cocok tidak dicari liriknya sama sekali. Bawaan: reddit.</value>
+    <value>Satu per baris: aplikasi, situs, atau kata di judul, artis, atau nama berkas. Yang cocok tidak dicari liriknya sama sekali. Bawaan: reddit.</value>
   </data>
   <data name="SetManual" xml:space="preserve">
 
@@ -3801,6 +3807,9 @@
 
   </data>
 
+  <data name="StartReadOnly" xml:space="preserve">
+    <value>Berkas pin atau folder tidak dapat dibaca, jadi perubahan di sini tidak disimpan kali ini. Salinannya disimpan di sebelahnya.</value>
+  </data>
   <data name="StartRemoveCategory" xml:space="preserve">
 
     <value>Hapus kategori</value>

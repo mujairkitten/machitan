@@ -188,15 +188,18 @@ internal sealed class DesktopIconStore
     /// </summary>
     internal DesktopIcon? Add(string target, string monitor, string? name = null, int? x = null, int? y = null)
     {
-        if (_items.Count >= MaxItems || string.IsNullOrWhiteSpace(target))
+        if (_items.Count >= MaxItems || string.IsNullOrWhiteSpace(target) || target.Trim().Length > 2048)
         {
+            // Over the cap Load would truncate it, so the icon would open the wrong
+            // target after a restart; refuse the add instead.
             return null;
         }
 
+        string trimmed = (name ?? string.Empty).Trim();
         var icon = new DesktopIcon(Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture), target.Trim())
         {
             Monitor = monitor,
-            Name = (name ?? string.Empty).Trim(),
+            Name = trimmed.Length > 200 ? trimmed[..200] : trimmed,
             X = x ?? (24 + ((_items.Count % 8) * 8)),
             Y = y ?? (24 + ((_items.Count % 8) * 8)),
         };

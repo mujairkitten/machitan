@@ -45,7 +45,7 @@ internal static class ExplorerTaskbar
             }
 
             User32.GetWindowThreadProcessId(window, out uint owner);
-            if (owner == self)
+            if (owner == self || !IsExplorer(owner))
             {
                 continue;
             }
@@ -62,6 +62,14 @@ internal static class ExplorerTaskbar
         }
 
         return fallback;
+    }
+
+    /// <summary>True when the process is explorer.exe; class name alone can be faked by any app.</summary>
+    private static bool IsExplorer(uint processId)
+    {
+        string? path = processId == 0 ? null : WindowInfo.GetProcessPath(processId);
+        return path is not null
+            && string.Equals(Path.GetFileName(path), "explorer.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Switches the taskbar to auto-hide and hides it.</summary>
@@ -84,11 +92,19 @@ internal static class ExplorerTaskbar
             }
 
             uint current = GetState(tray);
-            SaveOriginalStateOnceOrWarn(current);
+            bool recorded = SaveOriginalStateOnceOrWarn(current);
 
-            if ((current & Shell32.ABS_AUTOHIDE) == 0)
+            // Auto-hide is only set when the original state is on record: without a
+            // record, a crash would leave Explorer's taskbar auto-hiding for good (the
+            // guardian is another process and has no memory of it). The windows are
+            // still hidden either way.
+            if (recorded && (current & Shell32.ABS_AUTOHIDE) == 0)
             {
                 SetState(tray, current | Shell32.ABS_AUTOHIDE);
+            }
+            else if (!recorded)
+            {
+                Log.Warn("Explorer's taskbar windows are hidden without auto-hide: its original state could not be recorded.");
             }
 
             int hidden = HideVisibleWindows();
@@ -136,10 +152,15 @@ internal static class ExplorerTaskbar
                 if (TryReadOriginalState(out uint original))
                 {
                     SetState(tray, original);
+                    DeleteStateFile();
                 }
-
-                // Keep the original state until Explorer exists to receive it again.
-                DeleteStateFile();
+                else if (File.Exists(AppPaths.TaskbarStateFile))
+                {
+                    // The record cannot be read: keep it. Deleting it would throw away
+                    // the only copy of the original state; a later run (or the user)
+                    // can still recover or remove it.
+                    Log.Warn("Explorer's taskbar state record could not be read; it is kept, and auto-hide was not changed.");
+                }
             }
 
             foreach (nint window in FindTaskbarWindows())
@@ -195,7 +216,11 @@ internal static class ExplorerTaskbar
                 break;
             }
 
-            windows.Add(secondary);
+            User32.GetWindowThreadProcessId(secondary, out uint owner);
+            if (IsExplorer(owner))
+            {
+                windows.Add(secondary);
+            }
         }
 
         return windows;
@@ -227,7 +252,8 @@ internal static class ExplorerTaskbar
     /// If the file is already there, an earlier run ended without restoring. The state on
     /// file is then the real original, and the current state is our own change: keep the file.
     /// </summary>
-    private static void SaveOriginalStateOnceOrWarn(uint state)
+    /// <summary>True when the original state is on record (file), so auto-hide may be set.</summary>
+    private static bool SaveOriginalStateOnceOrWarn(uint state)
     {
         if (File.Exists(AppPaths.TaskbarStateFile))
         {
@@ -235,10 +261,12 @@ internal static class ExplorerTaskbar
             {
                 s_memoryState = saved;
                 s_haveMemoryState = true;
+                Log.Info("Explorer's taskbar state from an earlier run is still on file; keeping it.");
+                return true;
             }
 
-            Log.Info("Explorer's taskbar state from an earlier run is still on file; keeping it.");
-            return;
+            Log.Warn("Explorer's taskbar state record from an earlier run could not be read; keeping the file as it is.");
+            return false;
         }
 
         s_memoryState = state;
@@ -247,11 +275,12 @@ internal static class ExplorerTaskbar
         {
             AppPaths.EnsureDataFolder();
             AtomicFile.WriteAllText(AppPaths.TaskbarStateFile, state.ToString(CultureInfo.InvariantCulture));
+            return true;
         }
         catch (Exception ex)
         {
-            // Hiding the taskbar must not depend on being able to write our state file.
-            Log.Warn("Explorer's taskbar state could not be saved; it will still be hidden and is restored in memory for this run.", ex);
+            Log.Warn("Explorer's taskbar state could not be saved; it is restored in memory for this run only.", ex);
+            return false;
         }
     }
 
@@ -270,10 +299,15 @@ internal static class ExplorerTaskbar
         }
 
         string text = File.ReadAllText(AppPaths.TaskbarStateFile).Trim();
-        if (uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out state))
+
+        // Only the two appbar state bits (auto-hide, always-on-top) are a real record.
+        if (uint.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out state)
+            && state <= 3)
         {
             return true;
         }
+
+        state = 0;
 
         if (s_haveMemoryState)
         {

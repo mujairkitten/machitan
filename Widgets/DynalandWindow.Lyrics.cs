@@ -162,7 +162,7 @@ public sealed partial class DynalandWindow
     private void FollowLyrics(MediaSnapshot media)
     {
         bool wanted = _host.Settings.Current.DynalandLyrics && media.HasMedia && media.HasTimeline && media.Title.Length > 0
-            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, _host.Settings.Current.LyricsExcluded);
+            && !LyricsService.IsExcluded(media.AppName, media.Title, media.Artist, _media.PlayingFile(), _host.Settings.Current.LyricsExcluded);
         if (!wanted)
         {
             if (_lyricsKey.Length > 0)

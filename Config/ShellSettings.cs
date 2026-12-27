@@ -495,7 +495,8 @@ public sealed record ShellSettings
 
     /// <summary>
     /// Machitan's language: empty for Windows' display language, else a language code ("en",
-    /// "id"). Read when Machitan starts.
+    /// "id"). Settings and new windows switch live; the bar, Start and Dynaland read it
+    /// when Machitan starts.
     /// </summary>
     public string Language { get; set; } = string.Empty;
 

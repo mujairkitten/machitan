@@ -93,6 +93,9 @@ internal sealed class WidgetItem
     /// <summary>Its own values by name (all text), e.g. a note's "Text".</summary>
     internal Dictionary<string, string> Data { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>Data values that are not text (a newer build's, say): kept and written back untouched.</summary>
+    internal Dictionary<string, JsonNode?> PreservedData { get; } = new(StringComparer.Ordinal);
+
     /// <summary>A kind this version does not know: written back exactly as it was read.</summary>
     internal JsonObject? Unknown { get; init; }
 
@@ -217,6 +220,10 @@ internal sealed class WidgetStore
                         if (TryText(pair.Value, out string value, allowEmpty: true))
                         {
                             widget.Data[pair.Key] = Cut(value);
+                        }
+                        else
+                        {
+                            widget.PreservedData[pair.Key] = pair.Value?.DeepClone();
                         }
                     }
                 }
@@ -434,6 +441,7 @@ internal sealed class WidgetStore
         }
 
         item.Data[key] = kept;
+        item.PreservedData.Remove(key);
         Save();
     }
 
@@ -456,6 +464,7 @@ internal sealed class WidgetStore
         }
 
         item.Data[key] = value;
+        item.PreservedData.Remove(key);
         Save();
         return true;
     }
@@ -521,6 +530,11 @@ internal sealed class WidgetStore
                 }
 
                 var data = new JsonObject();
+                foreach (KeyValuePair<string, JsonNode?> pair in item.PreservedData)
+                {
+                    data[pair.Key] = pair.Value?.DeepClone();
+                }
+
                 foreach (KeyValuePair<string, string> pair in item.Data)
                 {
                     data[pair.Key] = pair.Value;

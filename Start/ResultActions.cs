@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Machitan.Core;
 using Machitan.Interop;
 using Machitan.Shell;
@@ -40,6 +41,7 @@ internal sealed class ResultActions
     private readonly nint _hwnd;
     private readonly Action _close;
     private readonly Action _reloadApps;
+    private readonly Dictionary<string, bool> _adminKnown = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="host">For the two pin lists, the app list and the accent colour.</param>
     /// <param name="hwnd">The window Windows' share and Properties windows belong to.</param>
@@ -65,14 +67,10 @@ internal sealed class ResultActions
             _close();
             FileActions.Open(path);
         });
-        if (FileActions.CanRunAsAdmin(path))
-        {
-            Add(strip, AdminGlyph, Strings.RunAsAdmin, () =>
-            {
-                _close();
-                FileActions.RunAsAdmin(path);
-            });
-        }
+        // Whether admin applies can block on a shortcut target on an unreachable
+        // share, so it is worked out off the UI thread (and remembered per path);
+        // the button joins the strip when the answer lands.
+        _ = AddAdminWhenKnownAsync(strip, path);
 
         Add(strip, ShareGlyph, Strings.FileShare, () => _ = FileActions.ShareAsync(path, _hwnd));
         Add(strip, CopyGlyph, Strings.FileCopy, () => _ = FileActions.CopyFileAsync(path));
@@ -84,6 +82,28 @@ internal sealed class ResultActions
             FileActions.ShowInFolder(path);
         });
         return strip;
+    }
+
+    private async Task AddAdminWhenKnownAsync(StackPanel strip, string path)
+    {
+        if (!_adminKnown.TryGetValue(path, out bool canAdmin))
+        {
+            canAdmin = await Task.Run(() => FileActions.CanRunAsAdmin(path));
+            _adminKnown[path] = canAdmin;
+        }
+
+        if (!canAdmin)
+        {
+            return;
+        }
+
+        Button button = Add(strip, AdminGlyph, Strings.RunAsAdmin, () =>
+        {
+            _close();
+            FileActions.RunAsAdmin(path);
+        });
+        strip.Children.Remove(button);
+        strip.Children.Insert(1, button);
     }
 
     // ---------------------------------------------------------------- the "..." menu
@@ -98,7 +118,9 @@ internal sealed class ResultActions
         PinnedApp pin = app.ToPin();
 
         bool onStart = _host.StartPins.IsPinned(pin.Path);
-        menu.Items.Add(MenuItem(onStart ? Strings.UnpinFromStart : Strings.PinToStart, onStart ? UnpinGlyph : PinGlyph, () => Toggle(_host.StartPins, pin)));
+        MenuFlyoutItem pinToStart = MenuItem(onStart ? Strings.UnpinFromStart : Strings.PinToStart, onStart ? UnpinGlyph : PinGlyph, () => Toggle(_host.StartPins, pin));
+        pinToStart.IsEnabled = !_host.StartPins.IsReadOnlyBecauseOfBadFile;
+        menu.Items.Add(pinToStart);
 
         if (AppActions.CanRunAsAdmin(app))
         {

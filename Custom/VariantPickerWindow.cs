@@ -234,7 +234,12 @@ public sealed partial class VariantPickerWindow : Window
                 e.Handled = true;
                 break;
             case Windows.System.VirtualKey.PageDown:
+            case Windows.System.VirtualKey.Right:
                 Step(1);
+                e.Handled = true;
+                break;
+            case Windows.System.VirtualKey.Left:
+                Step(-1);
                 e.Handled = true;
                 break;
         }

@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
+using System.Xml;
 using System.Xml.Linq;
 using Machitan.Core;
 using Machitan.Shell;
@@ -29,6 +31,7 @@ internal sealed class RssNewsWidget : WidgetView
     private const string IntervalKey = "RefreshMinutes";
     private const string ViewKey = "View";
     private const int MaxFeeds = 10;
+    private const int MaxFeedBytes = 2 * 1024 * 1024;
 
     /// <summary>The media namespace (media:thumbnail, media:content).</summary>
     private const string MediaNamespace = "http://search.yahoo.com/mrss/";
@@ -275,8 +278,32 @@ internal sealed class RssNewsWidget : WidgetView
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
             client.DefaultRequestHeaders.UserAgent.TryParseAdd("Machitan/0.1");
-            string body = await client.GetStringAsync(url);
-            XDocument doc = XDocument.Parse(body);
+            using HttpResponseMessage response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            await using Stream stream = await response.Content.ReadAsStreamAsync();
+            using var body = new MemoryStream();
+            byte[] buffer = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
+            {
+                if (body.Length + read > MaxFeedBytes)
+                {
+                    // A feed larger than the cap fails whole; the shell never buffers it.
+                    return new FeedResult(url, string.Empty,
+                        new List<(string Title, string Link, DateTimeOffset? When, string Image)>(), Failed: true);
+                }
+
+                body.Write(buffer, 0, read);
+            }
+
+            body.Position = 0;
+            // Parsed off the UI thread, DTDs refused.
+            XDocument doc = await Task.Run(() =>
+            {
+                using XmlReader reader = XmlReader.Create(body,
+                    new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+                return XDocument.Load(reader);
+            });
             var items = new List<(string Title, string Link, DateTimeOffset? When, string Image)>();
             string title = string.Empty;
             if (doc.Root is not null && doc.Root.Name.LocalName == "rss")

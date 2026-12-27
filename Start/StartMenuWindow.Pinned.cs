@@ -86,12 +86,31 @@ public sealed partial class StartMenuWindow
     /// The pinned apps again, category by category in the user's order; each pin under the
     /// category it sits in (see PinStore). A category with no apps keeps its name and a note.
     /// </summary>
+    private bool PinsReadOnly => _host.StartPins.IsReadOnlyBecauseOfBadFile;
+
+    private bool FoldersReadOnly => _host.StartFolders.IsReadOnlyBecauseOfBadFile;
+
+    private bool AllAppsFoldersReadOnly => _host.AllAppsFolders.IsReadOnlyBecauseOfBadFile;
+
     private void RebuildPins()
     {
         _pinTiles.Clear();
         _folderTiles.Clear();
         _pinSections.Clear();
         PinnedGroups.Children.Clear();
+
+        if (_host.StartPins.IsReadOnlyBecauseOfBadFile
+            || _host.StartFolders.IsReadOnlyBecauseOfBadFile
+            || _host.AllAppsFolders.IsReadOnlyBecauseOfBadFile)
+        {
+            PinnedGroups.Children.Add(new TextBlock
+            {
+                Text = Strings.StartReadOnly,
+                TextWrapping = TextWrapping.Wrap,
+                FontSize = 12,
+                Opacity = 0.8,
+            });
+        }
 
         IReadOnlyList<PinGroup> groups = _host.StartPins.Groups;
         foreach (PinGroup group in groups)
@@ -204,7 +223,10 @@ public sealed partial class StartMenuWindow
         title.DoubleTapped += (_, e) =>
         {
             e.Handled = true;
-            BeginRename(section);
+            if (!PinsReadOnly)
+            {
+                BeginRename(section);
+            }
         };
 
         // "..." button: hover only (and while it has keyboard focus); always on touch devices.
@@ -223,11 +245,11 @@ public sealed partial class StartMenuWindow
             string id = section.Group.Id;
             int index = _pinSections.IndexOf(section);
             var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginRename(section)));
-            menu.Items.Add(MenuItem(Strings.StartNewCategory, AddGlyph, () => AddCategory(id, null)));
+            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginRename(section), enabled: !PinsReadOnly));
+            menu.Items.Add(MenuItem(Strings.StartNewCategory, AddGlyph, () => AddCategory(id, null), enabled: !PinsReadOnly));
             menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(MenuItem(Strings.StartMoveUp, UpGlyph, () => _host.StartPins.MoveGroup(id, -1), enabled: index > 0));
-            menu.Items.Add(MenuItem(Strings.StartMoveDown, DownGlyph, () => _host.StartPins.MoveGroup(id, 1), enabled: index >= 0 && index < groupCount - 1));
+            menu.Items.Add(MenuItem(Strings.StartMoveUp, UpGlyph, () => _host.StartPins.MoveGroup(id, -1), enabled: !PinsReadOnly && index > 0));
+            menu.Items.Add(MenuItem(Strings.StartMoveDown, DownGlyph, () => _host.StartPins.MoveGroup(id, 1), enabled: !PinsReadOnly && index >= 0 && index < groupCount - 1));
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(MenuItem(Strings.StartRemoveCategory, RemoveGlyph, () =>
             {
@@ -235,7 +257,7 @@ public sealed partial class StartMenuWindow
                 {
                     Log.Info("Start: a category was removed; its apps moved to the one next to it.");
                 }
-            }, enabled: groupCount > 1));
+            }, enabled: !PinsReadOnly && groupCount > 1));
             ShowPopup(menu, target, options);
         }
         catch (Exception ex)
@@ -346,7 +368,7 @@ public sealed partial class StartMenuWindow
     /// <summary>"Move to": the other categories, and a new one for this app.</summary>
     private MenuFlyoutSubItem MoveToMenu(PinnedApp pin)
     {
-        var move = new MenuFlyoutSubItem { Text = Strings.StartMoveTo, Icon = MenuGlyph(MoveGlyph) };
+        var move = new MenuFlyoutSubItem { Text = Strings.StartMoveTo, Icon = MenuGlyph(MoveGlyph), IsEnabled = !PinsReadOnly };
         foreach (PinGroup group in _host.StartPins.Groups)
         {
             string id = group.Id;
@@ -367,7 +389,7 @@ public sealed partial class StartMenuWindow
     /// <summary>"Add to folder": the folders there are, then a new one for this app.</summary>
     private MenuFlyoutSubItem AddToFolderMenu(PinnedApp pin)
     {
-        var add = new MenuFlyoutSubItem { Text = Strings.StartAddToFolder, Icon = MenuGlyph(FolderGlyph) };
+        var add = new MenuFlyoutSubItem { Text = Strings.StartAddToFolder, Icon = MenuGlyph(FolderGlyph), IsEnabled = !PinsReadOnly && !FoldersReadOnly };
         foreach (StartAppFolder folder in _host.StartFolders.Folders)
         {
             string id = folder.Id;
@@ -390,7 +412,7 @@ public sealed partial class StartMenuWindow
     /// <summary>"Add to folder" for All apps: the folders there are, then a new one for this app. Pinned is untouched.</summary>
     private MenuFlyoutSubItem AddToAllAppsFolderMenu(PinnedApp pin)
     {
-        var add = new MenuFlyoutSubItem { Text = Strings.StartAddToFolder, Icon = MenuGlyph(FolderGlyph) };
+        var add = new MenuFlyoutSubItem { Text = Strings.StartAddToFolder, Icon = MenuGlyph(FolderGlyph), IsEnabled = !AllAppsFoldersReadOnly };
         foreach (AllAppsFolder folder in _host.AllAppsFolders.Folders)
         {
             string id = folder.Id;
@@ -707,8 +729,8 @@ public sealed partial class StartMenuWindow
         try
         {
             var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginFolderRename(folder)));
-            menu.Items.Add(MenuItem(Strings.StartRemoveFolder, RemoveGlyph, () => RemoveFolder(folder)));
+            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginFolderRename(folder), enabled: !FoldersReadOnly));
+            menu.Items.Add(MenuItem(Strings.StartRemoveFolder, RemoveGlyph, () => RemoveFolder(folder), enabled: !FoldersReadOnly && !PinsReadOnly));
             ShowPopup(menu, target, options);
         }
         catch (Exception ex)
@@ -723,8 +745,8 @@ public sealed partial class StartMenuWindow
         try
         {
             var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginAllAppsFolderRename(folder)));
-            menu.Items.Add(MenuItem(Strings.StartRemoveFolder, RemoveGlyph, () => RemoveAllAppsFolder(folder)));
+            menu.Items.Add(MenuItem(Strings.StartRenameCategory, RenameGlyph, () => BeginAllAppsFolderRename(folder), enabled: !AllAppsFoldersReadOnly));
+            menu.Items.Add(MenuItem(Strings.StartRemoveFolder, RemoveGlyph, () => RemoveAllAppsFolder(folder), enabled: !AllAppsFoldersReadOnly));
             ShowPopup(menu, target, options);
         }
         catch (Exception ex)
@@ -908,12 +930,12 @@ public sealed partial class StartMenuWindow
                 {
                     menu = _actions.AppMenu(app, () => AskUninstallFromPin(app), ListIconPixels / 2);
                     // In a folder: the pin toggle becomes "Remove from folder" (back to Pinned).
-                    menu.Items[0] = MenuItem(Strings.StartRemoveFromFolder, FolderGlyph, () => RemoveFromFolder(member.Path));
+                    menu.Items[0] = MenuItem(Strings.StartRemoveFromFolder, FolderGlyph, () => RemoveFromFolder(member.Path), enabled: !FoldersReadOnly && !PinsReadOnly);
                 }
                 else
                 {
                     menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-                    menu.Items.Add(MenuItem(Strings.StartRemoveFromFolder, FolderGlyph, () => RemoveFromFolder(member.Path)));
+                    menu.Items.Add(MenuItem(Strings.StartRemoveFromFolder, FolderGlyph, () => RemoveFromFolder(member.Path), enabled: !FoldersReadOnly && !PinsReadOnly));
                 }
 
                 ShowPopup(menu, main, e.TryGetPosition(main, out Windows.Foundation.Point at)

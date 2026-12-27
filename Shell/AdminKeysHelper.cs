@@ -41,16 +41,38 @@ internal static unsafe class AdminKeysHelper
                 return 1;
             }
 
-            if (User32.FindWindowEx(AdminKeys.MessageOnlyParent, 0, AdminKeys.HelperClass, null) != 0)
+            // A window with the helper's class name is only a running helper when its owner
+            // is this same Machitan.exe; a squatted class name must not end this helper.
+            nint existing = User32.FindWindowEx(AdminKeys.MessageOnlyParent, 0, AdminKeys.HelperClass, null);
+            if (existing != 0 && IsOwnProcessWindow(existing, out _))
             {
                 Log.Info("Admin keys helper: one is already running; this one ends.");
                 return 0;
             }
 
-            // The shell's window (the shell starts the task right after making it).
+            // The shell's window (the shell starts the task right after making it). Class
+            // name alone is not proof: the owner must be this same Machitan.exe, running
+            // unelevated, or a low-integrity window could pose as the shell and receive
+            // the caught keys.
             for (int i = 0; i < 60 && s_host == 0; i++)
             {
-                s_host = User32.FindWindowEx(AdminKeys.MessageOnlyParent, 0, AdminKeys.HostClass, null);
+                nint candidate = 0;
+                for (int guard = 0; guard < 16; guard++)
+                {
+                    candidate = User32.FindWindowEx(AdminKeys.MessageOnlyParent, candidate, AdminKeys.HostClass, null);
+                    if (candidate == 0)
+                    {
+                        break;
+                    }
+
+                    if (IsOwnProcessWindow(candidate, out uint owner)
+                        && TokenInfo.IntegrityOf(owner) == TokenInfo.MediumIntegrity)
+                    {
+                        s_host = candidate;
+                        break;
+                    }
+                }
+
                 if (s_host == 0)
                 {
                     Thread.Sleep(250);
@@ -114,6 +136,16 @@ internal static unsafe class AdminKeysHelper
         }
     }
 
+    /// <summary>True when the window belongs to a process running this same Machitan.exe file.</summary>
+    private static bool IsOwnProcessWindow(nint window, out uint owner)
+    {
+        User32.GetWindowThreadProcessId(window, out owner);
+        string? own = Environment.ProcessPath;
+        string? theirs = owner == 0 ? null : WindowInfo.GetProcessPath(owner);
+        return own is not null && theirs is not null
+            && string.Equals(own, theirs, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool MakeWindow()
     {
         nint instance = Kernel32.GetModuleHandleW(null);
@@ -150,8 +182,10 @@ internal static unsafe class AdminKeysHelper
         {
             if (message == User32.WM_COPYDATA)
             {
-                // Only the shell's own window may tell the helper anything.
-                if (wParam != s_host || lParam == 0)
+                // Only the shell's own window may tell the helper anything. wParam is
+                // supplied by the sender, so the sender's process is checked too.
+                User32.GetWindowThreadProcessId(wParam, out uint sender);
+                if (wParam != s_host || sender != s_shellProcess || lParam == 0)
                 {
                     return 0;
                 }

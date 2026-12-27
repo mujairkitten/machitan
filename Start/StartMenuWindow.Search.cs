@@ -579,7 +579,20 @@ public sealed partial class StartMenuWindow
         bool timedOut = false;
         try
         {
-            files = await Task.Run(() => FileSearch.Find(query, MaxFileResults, cancel.Token, out timedOut));
+            // The walk's own limit cannot interrupt a blocked enumeration (a share
+            // dropping out mid-walk), so the UI stops waiting after a bound and the
+            // late result is dropped.
+            Task<List<string>> search = Task.Run(() => FileSearch.Find(query, MaxFileResults, cancel.Token, out timedOut));
+            if (await Task.WhenAny(search, Task.Delay(TimeSpan.FromSeconds(4))) == search)
+            {
+                files = await search;
+            }
+            else
+            {
+                cancel.Cancel();
+                files = new List<string>();
+                timedOut = true;
+            }
         }
         catch (Exception ex)
         {

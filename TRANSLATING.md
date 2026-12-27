@@ -7,7 +7,7 @@ Machitan's text lives in one place: `Translations/`. English is in `Strings.resx
 | `Translations/Strings.resx` | English (the original; every other language falls back to it) |
 | `Translations/Strings.id.resx` | Bahasa Indonesia |
 
-People pick the language in Settings > General > Language ("Windows' language" follows Windows' display language). The change shows the next time Machitan starts.
+People pick the language in Settings > General > Language ("Windows' language" follows Windows' display language). Settings and any window opened afterwards switch at once; the bar, Start and Dynaland keep the old language until Machitan next starts.
 
 ## Add a language
 

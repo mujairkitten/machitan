@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -30,8 +31,8 @@ internal sealed record NotificationPictureBytes(
 /// its notification database, %LocalAppData%\Microsoft\Windows\Notifications\wpndatabase.db
 /// (SQLite; table Notification, column Payload). This reads that file with Windows' own SQLite
 /// (read only), takes the XML of only the notifications Windows' list holds now, and reads the
-/// pictures they name: files on this PC, an app's own package files (ms-appx, ms-appdata) and
-/// web pictures. Microsoft does not document the file, so a Windows update may change it: then
+/// pictures they name: an app's own package files (ms-appx, ms-appdata, and file:
+/// paths inside package folders only) and web pictures. Microsoft does not document the file, so a Windows update may change it: then
 /// the pictures are simply missing, logged once, and the text list goes on.
 ///
 /// No notification history: nothing is written; the bytes go to NotificationService, which keeps
@@ -51,6 +52,7 @@ internal static class NotificationPictures
     private static readonly HttpClient Web = MakeWebClient();
     private static bool _databaseFailureLogged;
     private static bool _matchLogged;
+    private static bool _filePictureRefusedLogged;
 
     private static string DatabasePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -314,11 +316,19 @@ internal static class NotificationPictures
             switch (uri.Scheme.ToLowerInvariant())
             {
                 case "file":
-                    return uri.IsUnc || uri.Host.Length > 0 ? null : ReadFile(uri.LocalPath);
+                    // A plain file: address is the app's choice, so it is read only
+                    // inside package folders: the per-user Packages folder, or the
+                    // sender's own installed package folder when that is known.
+                    // Anything else (a photo, a screenshot, a temp file) is refused:
+                    // Machitan reads with the user's token, and a sandboxed app must
+                    // not get it to display files the app itself cannot read.
+                    return uri.IsUnc || uri.Host.Length > 0
+                        ? null
+                        : ReadFile(uri.LocalPath, PackagesFolder(), PackageRoot(appId));
                 case "ms-appx":
-                    return PackageRoot(appId) is string root ? ReadFile(PackageFile(root, uri)) : null;
+                    return PackageRoot(appId) is string root ? ReadFile(PackageFile(root, uri), root) : null;
                 case "ms-appdata":
-                    return ReadFile(AppDataFile(appId, uri));
+                    return ReadFile(AppDataFile(appId, uri), PackagesFolder());
                 case "http":
                     // Cleartext is never fetched: it can be read or changed on the way.
                     return null;
@@ -368,20 +378,57 @@ internal static class NotificationPictures
     // Only a local drive-letter path is read. A UNC share (\\host\\share) would make Windows
     // open an SMB session and authenticate to that host under the user's token, and a
     // notification's picture address is chosen by the app that posted it.
-    private static bool IsLocalDrivePath(string? path) =>
+    private static bool IsLocalDrivePath([NotNullWhen(true)] string? path) =>
         path is { Length: >= 3 }
         && char.IsAsciiLetter(path[0]) && path[1] == ':'
         && (path[2] == '\\' || path[2] == '/');
 
-    private static byte[]? ReadFile(string? path)
+    /// <summary>The per-user package data folder (%LocalAppData%\Packages).</summary>
+    private static string PackagesFolder() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Packages");
+
+    /// <summary>
+    /// The one place a picture file is read: a local drive-letter path (never a UNC
+    /// share) inside one of the allowed roots, size-capped. A path outside every
+    /// root is refused and logged once, with no path or notification detail.
+    /// </summary>
+    private static byte[]? ReadFile(string? path, params string?[] allowedRoots)
     {
-        if (!IsLocalDrivePath(path) || !File.Exists(path))
+        if (!IsLocalDrivePath(path))
         {
             return null;
         }
 
-        var info = new FileInfo(path);
-        return info.Length is > 0 and <= MaxPictureBytes ? File.ReadAllBytes(path) : null;
+        string full = Path.GetFullPath(path);
+        bool allowed = false;
+        foreach (string? root in allowedRoots)
+        {
+            if (!string.IsNullOrEmpty(root) && IsInside(root, full))
+            {
+                allowed = true;
+                break;
+            }
+        }
+
+        if (!allowed)
+        {
+            if (!_filePictureRefusedLogged)
+            {
+                _filePictureRefusedLogged = true;
+                Log.Info("Notifications: a picture file outside the package folders was not read.");
+            }
+
+            return null;
+        }
+
+        if (!File.Exists(full))
+        {
+            return null;
+        }
+
+        var info = new FileInfo(full);
+        return info.Length is > 0 and <= MaxPictureBytes ? File.ReadAllBytes(full) : null;
     }
 
     private static async Task<byte[]?> DownloadAsync(Uri uri)
@@ -630,11 +677,7 @@ internal static class NotificationPictures
             return null;
         }
 
-        string packageFolder = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Packages",
-            family,
-            folder);
+        string packageFolder = Path.Combine(PackagesFolder(), family, folder);
         string path = Path.GetFullPath(Path.Combine(packageFolder, parts[1].Replace('/', '\\')));
 
         // A path that leaves the app's own folder ("..", or a drive in the address) is not the app's file.

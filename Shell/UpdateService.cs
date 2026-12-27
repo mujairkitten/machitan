@@ -110,6 +110,7 @@ internal sealed class UpdateService
     private string? _assetUrl;
     private string? _assetDigest;
     private string? _setupFile;
+    private string? _setupDigest;
 
     internal UpdateService()
     {
@@ -507,6 +508,7 @@ internal sealed class UpdateService
 
         Log.Info("Update: " + AssetName + " downloaded; it matches GitHub's SHA-256.");
         _setupFile = file;
+        _setupDigest = digest;
         await StartSetupAsync();
     }
 
@@ -538,20 +540,29 @@ internal sealed class UpdateService
     private async Task StartSetupAsync()
     {
         string? file = _setupFile;
-        string? digest = _assetDigest;
+        // The digest the downloaded file was verified against, kept with it: a later
+        // check may have replaced _assetDigest with a newer release's.
+        string? digest = _setupDigest;
         if (file is null || digest is null)
         {
+            Problem = UpdateProblem.SetupDidNotStart;
+            Set(UpdateState.SetupFailed);
             return;
         }
 
+        // Held open with no write sharing from the hash check until Setup has started:
+        // the file sits in %TEMP% through the UAC wait and must not change in between.
+        FileStream? held = null;
         try
         {
+            held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
             string now = await Task.Run(() => HashOf(file));
             if (now != digest)
             {
                 Log.Warn("Update: the downloaded installer changed since it was checked; it was deleted.");
                 TryDelete(file);
                 _setupFile = null;
+                _setupDigest = null;
                 Problem = UpdateProblem.Broken;
                 Set(UpdateState.DownloadFailed);
                 return;
@@ -577,6 +588,10 @@ internal sealed class UpdateService
             Log.Error("Update: Setup could not be started.", ex);
             Problem = UpdateProblem.SetupDidNotStart;
             Set(UpdateState.SetupFailed);
+        }
+        finally
+        {
+            held?.Dispose();
         }
     }
 

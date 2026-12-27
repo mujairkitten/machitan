@@ -79,7 +79,10 @@ internal static class ExplorerShell
         {
             try
             {
-                return File.Exists(StatePath());
+                // Also owed when the value is still 0 and a past run's marker says Machitan
+                // closed the shell, even with no state file here: an older build's elevated
+                // step may have written the backup into a different admin account's folder.
+                return File.Exists(StatePath()) || (AutoRestartIsZero() && RestoreOwed());
             }
             catch (Exception)
             {
@@ -411,9 +414,8 @@ internal static class ExplorerShell
         }
 
         bool owed = RestorePending;
-        bool restartRestored = File.Exists(StatePath())
-            ? RequestRestore()
-            : true; // Nothing to put back: the elevated step never turned it off.
+        // RequestRestore itself decides: state file, or stranded 0 with no file, or nothing.
+        bool restartRestored = RequestRestore();
         bool shellRestored = true;
         try
         {
@@ -767,6 +769,9 @@ internal static class ExplorerShell
     {
         Disable,
         Restore,
+
+        /// <summary>Restore with no backup on file (stranded 0): put the Windows default 1 back.</summary>
+        RestoreDefault,
     }
 
     /// <summary>Kicks off the elevation on a thread: prompt, then "disable". The wait loop polls the value itself.</summary>
@@ -826,9 +831,21 @@ internal static class ExplorerShell
     {
         try
         {
+            bool stranded = false;
             if (!File.Exists(StatePath()))
             {
-                return true; // Never disabled (or already restored): nothing owed.
+                // No backup here, but the value is still 0 and this run (or a past run's
+                // marker) closed the shell: the elevated disable ran under a different
+                // admin account and its backup is in that profile. The restore is owed;
+                // the default 1 goes back. A deliberate 0 with no replace history is
+                // left alone.
+                stranded = AutoRestartIsZero() && (Replaced || s_shellWasOurs || RestoreOwed());
+                if (!stranded)
+                {
+                    return true; // Never disabled (or already restored): nothing owed.
+                }
+
+                Log.Warn("Explorer: AutoRestartShell is 0 with no backup in this user's folder; restoring the default 1.");
             }
 
             if (s_restorePromptDeclined)
@@ -836,7 +853,7 @@ internal static class ExplorerShell
                 return false;
             }
 
-            int code = RunElevatedOp(ElevatedOp.Restore);
+            int code = RunElevatedOp(stranded ? ElevatedOp.RestoreDefault : ElevatedOp.Restore);
             if (code != 0)
             {
                 s_restorePromptDeclined = true;
@@ -894,7 +911,18 @@ internal static class ExplorerShell
                     WindowStyle = ProcessWindowStyle.Hidden,
                 };
                 start.ArgumentList.Add(ElevatedArgument);
-                start.ArgumentList.Add(op == ElevatedOp.Disable ? "disable" : "restore");
+                start.ArgumentList.Add(op switch
+                {
+                    ElevatedOp.Disable => "disable",
+                    ElevatedOp.RestoreDefault => "restore-default",
+                    _ => "restore",
+                });
+
+                // The real user's data folder: when UAC uses a different admin account,
+                // the elevated step's own AppData is that account's, and a backup written
+                // there would never be found by this user's restore. The elevated step
+                // accepts only a ...\AppData\Roaming\Machitan folder (see RunElevated).
+                start.ArgumentList.Add(AppPaths.DataFolder);
                 using Process? process = Process.Start(start);
                 if (process is null)
                 {
@@ -999,22 +1027,39 @@ internal static class ExplorerShell
     {
         try
         {
-            if (args.Length != 2 || !TryParseOp(args[1], out ElevatedOp op))
+            if (args.Length is < 2 or > 3 || !TryParseOp(args[1], out ElevatedOp op))
             {
                 Log.Warn("Explorer: the elevated step was given an unknown operation; nothing was changed.");
+                return 1;
+            }
+
+            string folder = AppPaths.DataFolder;
+            if (args.Length == 3 && !TryAcceptDataFolder(args[2], out folder))
+            {
+                Log.Warn("Explorer: the elevated step was given a data folder it does not accept; nothing was changed.");
                 return 1;
             }
 
             if (op == ElevatedOp.Disable)
             {
                 // Back up the current value first (an absent value counts), then stop the restart.
-                // A second disable before a restore keeps the first backup: it is the real original.
+                // The backup is written by this elevated step from the registry itself: a state
+                // file planted beforehand in the user-writable folder is never trusted as the
+                // original. Only when the value is already 0 (a second disable before a
+                // restore) is an existing valid backup kept, since the current 0 is then our
+                // own doing and the file holds the real original.
                 object? current = ReadAutoRestart();
-                // An empty state file (cut short by a power loss) holds no original, so it is written again.
-                if (!File.Exists(StatePath()) || string.IsNullOrEmpty(ReadState()))
+                string? existing = ReadState(folder);
+                bool alreadyOff = current is int off && off == 0;
+                if (!alreadyOff || !IsValidBackup(existing))
                 {
-                    WriteState(current is int value
-                        ? value.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                    if (existing is not null && !alreadyOff)
+                    {
+                        Log.Warn("Explorer: an existing AutoRestartShell backup was replaced with the value read from the registry; the file is not trusted on its own.");
+                    }
+
+                    WriteState(folder, current is int value
+                        ? (value == 0 ? "0" : "1")
                         : "absent");
                 }
 
@@ -1029,31 +1074,42 @@ internal static class ExplorerShell
             }
             else
             {
-                string? state = ReadState();
-                if (state is not null && state.Length == 0)
+                string? state = ReadState(folder);
+                if (state is null)
                 {
-                    // Cut short by a power loss: the file holds no original, so nothing is restored.
-                    Log.Warn("Explorer: the saved AutoRestartShell state is empty; it was not changed.");
-                    DeleteState();
+                    // No backup: only the stranded case writes anything, and only the
+                    // Windows default. A plain restore with no backup changes nothing.
+                    if (op == ElevatedOp.RestoreDefault && AutoRestartIsZero())
+                    {
+                        WriteAutoRestart(1);
+                        Log.Info("Explorer: AutoRestartShell restored to the default 1 (no backup was on file).");
+                    }
                 }
-                else if (state is not null)
+                else if (state == "absent")
                 {
-                    if (state == "absent")
+                    DeleteAutoRestart();
+                    DeleteState(folder);
+                    Log.Info("Explorer: AutoRestartShell restored to absent.");
+                }
+                else if (IsValidOriginal(state, out int original))
+                {
+                    WriteAutoRestart(original);
+                    DeleteState(folder);
+                    Log.Info("Explorer: AutoRestartShell restored to " + state + ".");
+                }
+                else
+                {
+                    // Empty or not exactly 0/1/absent: the saved value is refused, never
+                    // written to the registry. If the value is still 0 the default goes
+                    // back instead, so a corrupt or planted file cannot strand it off.
+                    Log.Warn("Explorer: the saved AutoRestartShell state is not understood and was refused; "
+                        + (AutoRestartIsZero() ? "the default 1 was restored instead." : "the registry value was left as it is."));
+                    if (AutoRestartIsZero())
                     {
-                        DeleteAutoRestart();
-                    }
-                    else if (IsValidOriginal(state, out int original))
-                    {
-                        WriteAutoRestart(original);
-                    }
-                    else
-                    {
-                        Log.Warn("Explorer: the saved original AutoRestartShell is not understood; it was not changed.");
-                        return 1;
+                        WriteAutoRestart(1);
                     }
 
-                    DeleteState();
-                    Log.Info("Explorer: AutoRestartShell restored" + (state == "absent" ? " to absent." : " to " + state + "."));
+                    DeleteState(folder);
                 }
             }
 
@@ -1081,22 +1137,55 @@ internal static class ExplorerShell
             return true;
         }
 
+        if (string.Equals(text, "restore-default", StringComparison.Ordinal))
+        {
+            op = ElevatedOp.RestoreDefault;
+            return true;
+        }
+
         op = default;
         return false;
     }
 
-    /// <summary>A saved original is the text of a DWORD from the registry, or "absent".</summary>
+    /// <summary>A saved original is exactly "0" or "1"; anything else is refused.</summary>
     private static bool IsValidOriginal(string state, out int original)
     {
-        if (int.TryParse(state, System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out original)
-            && original >= 0 && original <= 1)
+        original = state == "1" ? 1 : 0;
+        return state is "0" or "1";
+    }
+
+    /// <summary>A backup worth keeping across a second disable: exactly 0, 1 or absent.</summary>
+    private static bool IsValidBackup(string? state) => state is "0" or "1" or "absent";
+
+    /// <summary>
+    /// The data folder handed to the elevated step must be a user's Machitan folder
+    /// (...\AppData\Roaming\Machitan), so the elevated step can only ever write or
+    /// delete desktop-shell.state in such a folder, never an arbitrary path.
+    /// </summary>
+    private static bool TryAcceptDataFolder(string? text, out string folder)
+    {
+        folder = AppPaths.DataFolder;
+        try
         {
+            if (string.IsNullOrWhiteSpace(text) || !Path.IsPathFullyQualified(text))
+            {
+                return false;
+            }
+
+            string full = Path.GetFullPath(text);
+            string suffix = Path.Combine("AppData", "Roaming", "Machitan");
+            if (!full.EndsWith(Path.DirectorySeparatorChar + suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            folder = full;
             return true;
         }
-
-        original = 0;
-        return false;
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>True when AutoRestartShell reads 0 (the value users can read without admin).</summary>
@@ -1139,19 +1228,21 @@ internal static class ExplorerShell
             .GetAwaiter().GetResult();
     }
 
-    private static string StatePath() => Path.Combine(AppPaths.DataFolder, StateFile);
+    private static string StatePath() => StatePath(AppPaths.DataFolder);
 
-    private static void WriteState(string state)
+    private static string StatePath(string folder) => Path.Combine(folder, StateFile);
+
+    private static void WriteState(string folder, string state)
     {
-        AppPaths.EnsureDataFolder();
-        AtomicFile.WriteAllText(StatePath(), state);
+        Directory.CreateDirectory(folder);
+        AtomicFile.WriteAllText(StatePath(folder), state);
     }
 
-    private static string? ReadState()
+    private static string? ReadState(string folder)
     {
         try
         {
-            return File.Exists(StatePath()) ? File.ReadAllText(StatePath()).Trim() : null;
+            return File.Exists(StatePath(folder)) ? File.ReadAllText(StatePath(folder)).Trim() : null;
         }
         catch (Exception)
         {
@@ -1159,13 +1250,13 @@ internal static class ExplorerShell
         }
     }
 
-    private static void DeleteState()
+    private static void DeleteState(string folder)
     {
         try
         {
-            if (File.Exists(StatePath()))
+            if (File.Exists(StatePath(folder)))
             {
-                File.Delete(StatePath());
+                File.Delete(StatePath(folder));
             }
         }
         catch (Exception)

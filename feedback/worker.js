@@ -1,6 +1,6 @@
 // Machitan feedback endpoint. Receives JSON from the app, emails it to Sam.
 // Deploy: Cloudflare Workers. Secrets: RESEND_API_KEY, FEEDBACK_TO, FEEDBACK_FROM.
-// KV binding RATE_LIMIT for throttling. Required: without it no limits apply, and each request logs a warning.
+// KV binding RATE_LIMIT for throttling. Required: without it the endpoint refuses (503), fail closed.
 //
 // Limits, so spam cannot burn the Resend quota (100/day free):
 // - 5 per IP per clock hour
@@ -98,8 +98,9 @@ export default {
         return new Response("Too many", { status: 429 });
       }
     } else {
-      // Without the binding no limits apply. Each request logs that, so a deploy without it shows up.
-      console.warn("feedback: RATE_LIMIT is not bound, so no send limits apply");
+      // Fail closed: a deploy without the binding must not send unlimited mail.
+      console.warn("feedback: RATE_LIMIT is not bound; refusing");
+      return new Response("Limits unavailable", { status: 503 });
     }
 
     const text = [

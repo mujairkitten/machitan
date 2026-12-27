@@ -2082,6 +2082,12 @@
 
   </data>
 
+  <data name="SetAcrylicNote" xml:space="preserve">
+
+    <value>Blur is unavailable while Energy saver is on. Acrylic returns when Energy saver turns off.</value>
+
+  </data>
+
   <data name="SetAdminApps" xml:space="preserve">
 
     <value>Apps running as administrator</value>
@@ -2682,7 +2688,7 @@
     <value>Lyrics: never look up for</value>
   </data>
   <data name="SetLyricsExcludedNote" xml:space="preserve">
-    <value>One per line: an app, a site or a word in the title or artist. A match means no lyrics lookup at all. Shipped with reddit.</value>
+    <value>One per line: an app, a site or a word in the title, artist or file name. A match means no lyrics lookup at all. Shipped with reddit.</value>
   </data>
   <data name="SetManual" xml:space="preserve">
 
@@ -3801,6 +3807,9 @@
 
   </data>
 
+  <data name="StartReadOnly" xml:space="preserve">
+    <value>A pins or folders file could not be read, so changes here are not saved this run. A copy was kept next to it.</value>
+  </data>
   <data name="StartRemoveCategory" xml:space="preserve">
 
     <value>Remove category</value>

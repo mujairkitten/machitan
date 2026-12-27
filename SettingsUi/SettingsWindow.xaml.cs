@@ -41,6 +41,7 @@ public sealed partial class SettingsWindow : Window
     private readonly DispatcherQueueTimer _sliderTimer;
     private readonly List<Action> _refreshers = new();
     private Action<ShellSettings>? _pendingSliderChange;
+    private object? _pendingSliderOwner;
     private TextBlock? _statusText;
     private bool _refreshing;
     private bool _builtDark;
@@ -530,7 +531,7 @@ public sealed partial class SettingsWindow : Window
             AccentRow(),
             ToggleRow(
                 Strings.SetAcrylic,
-                string.Empty,
+                Strings.SetAcrylicNote,
                 s => s.EnableAcrylic,
                 (s, on) => s.EnableAcrylic = on),
             SliderRow(
@@ -627,9 +628,8 @@ public sealed partial class SettingsWindow : Window
             string hex = "#" + colour.R.ToString("X2", CultureInfo.InvariantCulture)
                 + colour.G.ToString("X2", CultureInfo.InvariantCulture)
                 + colour.B.ToString("X2", CultureInfo.InvariantCulture);
-            _pendingSliderChange = s => s.AccentCustomColor = hex;
-            _sliderTimer.Stop();
-            _sliderTimer.Start();
+            QueueSliderChange(picker, s => s.AccentCustomColor = hex);
+
         };
 
         var control = new StackPanel { Spacing = 8 };
@@ -996,7 +996,7 @@ public sealed partial class SettingsWindow : Window
                 {
                     CreateOptions = Microsoft.UI.Xaml.Media.Imaging.BitmapCreateOptions.IgnoreImageCache,
                     DecodePixelHeight = 48,
-                    UriSource = new Uri(path),
+                    UriSource = LocalFileUri.Of(path),
                 };
                 preview.Visibility = Visibility.Visible;
             }
@@ -2455,9 +2455,8 @@ public sealed partial class SettingsWindow : Window
             }
 
             double newValue = e.NewValue;
-            _pendingSliderChange = s => write(s, newValue);
-            _sliderTimer.Stop();
-            _sliderTimer.Start();
+            QueueSliderChange(slider, s => write(s, newValue));
+
         };
 
         var control = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12 };
@@ -2496,9 +2495,8 @@ public sealed partial class SettingsWindow : Window
         box.TextChanged += (_, _) =>
         {
             string text = box.Text;
-            _pendingSliderChange = s => s.LyricsExcluded = text;
-            _sliderTimer.Stop();
-            _sliderTimer.Start();
+            QueueSliderChange(box, s => s.LyricsExcluded = text);
+
         };
         box.LostFocus += (_, _) => FlushSlider();
 
@@ -2786,11 +2784,26 @@ public sealed partial class SettingsWindow : Window
 
     // ---------------------------------------------------------------- behaviour
 
+    /// <summary>Queues a settling change; a different control's pending change is applied first, never overwritten.</summary>
+    private void QueueSliderChange(object owner, Action<ShellSettings> change)
+    {
+        if (_pendingSliderChange is not null && !ReferenceEquals(_pendingSliderOwner, owner))
+        {
+            FlushSlider();
+        }
+
+        _pendingSliderOwner = owner;
+        _pendingSliderChange = change;
+        _sliderTimer.Stop();
+        _sliderTimer.Start();
+    }
+
     private void FlushSlider()
     {
         _sliderTimer.Stop();
         Action<ShellSettings>? change = _pendingSliderChange;
         _pendingSliderChange = null;
+        _pendingSliderOwner = null;
         if (change is not null)
         {
             _host.Settings.Update(change);

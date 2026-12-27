@@ -497,6 +497,13 @@ internal sealed unsafe class WindowsFlyouts : IDisposable
             if (pair.Value.Kind == kind)
             {
                 gone.Add(pair.Key);
+                // Hiding stops now: a window Dynaland never confirmed is Windows' to
+                // show again, not dropped while hidden. Confirmed ones were shown by
+                // Dynaland, and a KeepReason one stays hidden on purpose.
+                if (!pair.Value.Confirmed && pair.Value.KeepReason is null && User32.IsWindow(pair.Key))
+                {
+                    User32.ShowWindowAsync(pair.Key, User32.SW_SHOWNOACTIVATE);
+                }
             }
         }
 

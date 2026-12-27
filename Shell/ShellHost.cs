@@ -49,11 +49,6 @@ internal sealed partial class ShellHost
 
     /// <summary>Acrylic was on when Energy saver turned it off, so it comes back with it off.</summary>
     private bool _acrylicBeforeEnergySaver;
-    private bool _turningEnergySaverOff;
-    private bool _acrylicUserOverride;
-
-    /// <summary>Acrylic as the last settings change left it; only an off-to-on change asks Windows for Energy saver off.</summary>
-    private bool _acrylicOnAtLastChange;
 
     /// <summary>Energy saver from the first startup report; null when that report never arrived.</summary>
     private bool? _startupEnergySaverOn;
@@ -141,28 +136,7 @@ internal sealed partial class ShellHost
             return;
         }
 
-        if (!on && _acrylicUserOverride)
-        {
-            // Status broadcasts flap off/on within seconds; only a settled
-            // off ends the user's override.
-            var clear = _queue?.CreateTimer();
-            if (clear is not null)
-            {
-                clear.Interval = TimeSpan.FromSeconds(15);
-                clear.IsRepeating = false;
-                clear.Tick += (_, _) =>
-                {
-                    clear.Stop();
-                    if (_energySaverOn != true)
-                    {
-                        _acrylicUserOverride = false;
-                    }
-                };
-                clear.Start();
-            }
-        }
-
-        if (on && Settings.Current.EnableAcrylic && !_acrylicUserOverride)
+        if (on && Settings.Current.EnableAcrylic)
         {
             _acrylicBeforeEnergySaver = true;
             Settings.Update(s =>
@@ -286,40 +260,15 @@ internal sealed partial class ShellHost
 
     private void OnAcrylicSettingChanged()
     {
-        // Only a change that turns acrylic on asks Windows to turn Energy saver off. A save that
-        // leaves acrylic on (the opacity slider, say) does not, so it cannot send the request again.
-        bool turnedOn = Settings.Current.EnableAcrylic && !_acrylicOnAtLastChange;
-        _acrylicOnAtLastChange = Settings.Current.EnableAcrylic;
-
+        // Machitan never asks Windows to turn Energy saver off for acrylic: while
+        // Energy saver is on, acrylic is simply unavailable (the Settings row says
+        // so), and it returns through OnEnergySaverChanged when saver turns off.
+        // A manual turn-on while saver is on leaves EnableAcrylic set, so that
+        // same recovery cycles it back to working blur.
         if (Settings.Current.EnableAcrylic && Settings.Current.AcrylicRestorePending && _energySaverOn != true)
         {
             Settings.Update(s => s.AcrylicRestorePending = false, "Energy saver");
         }
-
-        if (!turnedOn || _energySaverOn != true || _turningEnergySaverOff || _shuttingDown)
-        {
-            return;
-        }
-
-        // The user turned acrylic on while Energy saver is on: the other way round.
-        // Their choice wins until Energy saver next turns off, whatever the
-        // status broadcasts say in between.
-        _acrylicUserOverride = true;
-        _acrylicBeforeEnergySaver = false;
-        _turningEnergySaverOff = true;
-        _ = Task.Run(() => EnergySaverSpike.Set(false)).ContinueWith(task =>
-        {
-            _queue?.TryEnqueue(() =>
-            {
-                _turningEnergySaverOff = false;
-                if ((!task.IsCompletedSuccessfully || !task.Result) && _energySaverOn == true && Settings.Current.EnableAcrylic)
-                {
-                    // Windows kept Energy saver on. The user's acrylic choice stands
-                    // anyway: flipping it back off read as acrylic staying black.
-                    Log.Warn("Energy saver stayed on; acrylic left on as chosen.");
-                }
-            });
-        }, TaskScheduler.Default);
     }
 
     /// <summary>
@@ -1466,8 +1415,7 @@ internal sealed partial class ShellHost
 
         // Acrylic and Energy saver exclude each other: Energy saver on turns acrylic off
         // (Energy saver disables transparency, so acrylic would render black anyway) and
-        // back on when it goes off; turning acrylic on asks Windows to turn Energy saver off.
-        _acrylicOnAtLastChange = Settings.Current.EnableAcrylic;
+        // back on when it goes off. Machitan never turns Energy saver off for acrylic.
         Settings.Changed += OnAcrylicSettingChanged;
         Accent.Changed += () =>
         {
@@ -1985,8 +1933,7 @@ internal sealed partial class ShellHost
             Log.Error("Explorer: the old standing tasks could not be removed on start.", ex);
         }
 
-        if (System.IO.File.Exists(System.IO.Path.Combine(Machitan.Core.AppPaths.DataFolder, "desktop-shell.state"))
-            && ExplorerShell.AutoRestartRestoreOwed)
+        if (ExplorerShell.AutoRestartRestoreOwed)
         {
             Log.Info("Explorer: an auto-restart restore is owed from an earlier run; asking Windows to put it back now.");
             ExplorerShell.TryRestoreOwedFromStart();
@@ -2022,7 +1969,22 @@ internal sealed partial class ShellHost
             _replaceBegun = false;
             _elevationBegun = false;
             OwnDesktop?.Sync();
-            ExplorerShell.Restore();
+
+            // Off the UI thread: the restore asks Windows (UAC) and waits for the answer,
+            // which must not freeze the bar and Settings. The desktop sync afterwards
+            // goes back to the UI thread.
+            DispatcherQueue? queue = _queue;
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                ExplorerShell.Restore();
+                queue?.TryEnqueue(() =>
+                {
+                    if (!_shuttingDown)
+                    {
+                        OwnDesktop?.Sync();
+                    }
+                });
+            });
         }
     }
 

@@ -29,6 +29,8 @@ internal sealed class PhotoGalleryWidget : WidgetView
     private int _index;
     private string _shownFile = string.Empty;
     private bool _loading;
+    private bool _loadQueued;
+    private bool _folderGone;
     private Image? _picture;
     private TextBlock? _name;
     private TextBlock? _count;
@@ -294,25 +296,38 @@ internal sealed class PhotoGalleryWidget : WidgetView
     {
         if (_loading)
         {
+            // A change during a slow load is queued, not dropped: the loop below runs
+            // once more with the newest folder or picks.
+            _loadQueued = true;
             return;
         }
 
         _loading = true;
         try
         {
-            List<string> picked = Images();
-            string? current = _files.Count > 0 && _index >= 0 && _index < _files.Count ? _files[_index] : null;
-            List<string> files = picked.Count > 0
-                ? await Task.Run(() => picked.Where(p => File.Exists(p)).ToList())
-                : await Task.Run(() => ListPictures(Folder()));
-            _files = files;
-            _index = current is not null ? files.IndexOf(current) : 0;
-            if (_index < 0)
+            do
             {
-                _index = 0;
-            }
+                _loadQueued = false;
+                // Read on the UI thread; only the listing runs on a worker.
+                List<string> picked = Images();
+                string folder = Folder();
+                string? current = _files.Count > 0 && _index >= 0 && _index < _files.Count ? _files[_index] : null;
+                // Existence is checked on the worker too: a dead network share must not
+                // block the UI thread on every next/previous click.
+                (List<string> files, bool folderGone) = picked.Count > 0
+                    ? (await Task.Run(() => picked.Where(p => File.Exists(p)).ToList()), false)
+                    : await Task.Run(() => (ListPictures(folder), !Directory.Exists(folder)));
+                _folderGone = folderGone;
+                _files = files;
+                _index = current is not null ? files.IndexOf(current) : 0;
+                if (_index < 0)
+                {
+                    _index = 0;
+                }
 
-            Show();
+                Show();
+            }
+            while (_loadQueued);
         }
         finally
         {
@@ -356,7 +371,7 @@ internal sealed class PhotoGalleryWidget : WidgetView
         }
 
         bool picked = Images().Count > 0;
-        bool gone = !picked && !Directory.Exists(Folder());
+        bool gone = !picked && _folderGone;
         bool empty = !gone && _files.Count == 0;
         _viewer.Visibility = !gone && !empty ? Visibility.Visible : Visibility.Collapsed;
         _empty.Visibility = gone || empty ? Visibility.Visible : Visibility.Collapsed;

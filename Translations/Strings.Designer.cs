@@ -5668,6 +5668,24 @@ namespace Machitan {
 
         /// <summary>
 
+        ///   Looks up a localized string similar to Blur is unavailable while Energy saver is on. Acrylic returns when Energy saver turns off.
+
+        /// </summary>
+
+        internal static string SetAcrylicNote {
+
+            get {
+
+                return ResourceManager.GetString("SetAcrylicNote", resourceCulture);
+
+            }
+
+        }
+
+        
+
+        /// <summary>
+
         ///   Looks up a localized string similar to Apps running as administrator.
 
         /// </summary>
@@ -10625,6 +10643,24 @@ namespace Machitan {
             get {
 
                 return ResourceManager.GetString("StartPowerNothing", resourceCulture);
+
+            }
+
+        }
+
+        
+
+        /// <summary>
+
+        ///   Looks up a localized string similar to A pins or folders file could not be read, so changes here are not saved this run. A copy was kept next to it.
+
+        /// </summary>
+
+        internal static string StartReadOnly {
+
+            get {
+
+                return ResourceManager.GetString("StartReadOnly", resourceCulture);
 
             }
 

@@ -176,7 +176,7 @@ internal sealed class StartButtonPictures
             var picture = new BitmapImage
             {
                 CreateOptions = BitmapCreateOptions.IgnoreImageCache,
-                UriSource = new Uri(path),
+                UriSource = LocalFileUri.Of(path),
             };
             picture.ImageFailed += (_, e) => Log.Warn("Start button: the " + which + " picture could not be shown (" + e.ErrorMessage + ").");
             return picture;

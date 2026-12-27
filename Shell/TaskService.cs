@@ -479,7 +479,8 @@ internal sealed class TaskService
                 {
                     liveFrames.Add(hwnd);
                     identity = ResolveStoreAppIdentity(hwnd, processId, identityByProcess);
-                    key = identity.Path ?? "store:" + title;
+                    // The frame handle, not the title: a title change must not move the button.
+                    key = identity.Path ?? "store-frame:" + hwnd.ToString(CultureInfo.InvariantCulture);
                 }
                 else
                 {

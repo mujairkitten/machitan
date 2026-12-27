@@ -193,6 +193,11 @@ internal sealed class PinStore
     /// <summary>Renames a category; an empty name gives it back its default. Returns false when nothing changed.</summary>
     internal bool RenameGroup(string id, string? name)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int index = FindGroup(id);
         string? clean = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         if (index < 0 || _groups[index].Name == clean)
@@ -209,6 +214,11 @@ internal sealed class PinStore
     /// <summary>Adds a category after <paramref name="afterId"/> (or at the end) and returns its ID.</summary>
     internal string AddGroup(string name, string? afterId = null)
     {
+        if (_readFailed)
+        {
+            return string.Empty;
+        }
+
         var group = new PinGroup(NewGroupId(), string.IsNullOrWhiteSpace(name) ? null : name.Trim());
         int after = afterId is null ? -1 : FindGroup(afterId);
         _groups.Insert(after < 0 ? _groups.Count : after + 1, group);
@@ -223,6 +233,11 @@ internal sealed class PinStore
     /// </summary>
     internal bool RemoveGroup(string id)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int index = FindGroup(id);
         if (index < 0 || _groups.Count < 2)
         {
@@ -247,6 +262,11 @@ internal sealed class PinStore
     /// <summary>Moves a category up (-1) or down (+1). Returns false when it is already at that end.</summary>
     internal bool MoveGroup(string id, int step)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int index = FindGroup(id);
         int to = index + step;
         if (index < 0 || to < 0 || to >= _groups.Count)
@@ -265,6 +285,11 @@ internal sealed class PinStore
     /// <summary>Moves a pin to the end of a category. Returns false when it is not pinned or already there.</summary>
     internal bool MoveToGroup(string path, string groupId)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int from = IndexOf(path);
         if (from < 0 || FindGroup(groupId) < 0 || string.Equals(_pins[from].Group, groupId, StringComparison.Ordinal))
         {
@@ -286,6 +311,11 @@ internal sealed class PinStore
     /// </summary>
     internal bool PlaceInGroup(PinnedApp pin, string groupId, int index)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         if (!_grouped || FindGroup(groupId) < 0 || string.IsNullOrWhiteSpace(pin.Path))
         {
             return false;
@@ -370,12 +400,22 @@ internal sealed class PinStore
     /// <summary>Adds a pin by exe path. Returns false when it was already pinned.</summary>
     internal bool Pin(string path, string name)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         return Pin(new PinnedApp(path, name));
     }
 
     /// <summary>Adds a pin at the end. Returns false when it was already pinned.</summary>
     internal bool Pin(PinnedApp pin)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         return PinAt(pin, _pins.Count);
     }
 
@@ -385,6 +425,11 @@ internal sealed class PinStore
     /// </summary>
     internal bool PinAt(PinnedApp pin, int index)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(pin.Path) || IsPinned(pin.Path))
         {
             return false;
@@ -408,6 +453,11 @@ internal sealed class PinStore
     /// </summary>
     internal bool Move(string path, int index)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int from = IndexOf(path);
         if (from < 0)
         {
@@ -431,6 +481,11 @@ internal sealed class PinStore
     /// <summary>Removes a pin. Returns false when it was not pinned.</summary>
     internal bool Unpin(string path)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         int index = IndexOf(path);
         if (index < 0)
         {

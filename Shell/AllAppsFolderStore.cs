@@ -153,6 +153,11 @@ internal sealed class AllAppsFolderStore
     /// <summary>Adds a folder with these apps (in order) and returns its id.</summary>
     internal string CreateFolder(string name, IEnumerable<PinnedApp> apps)
     {
+        if (_readFailed)
+        {
+            return string.Empty;
+        }
+
         // The caller passes the translated default ("New folder"); this is only a backstop.
         string clean = string.IsNullOrWhiteSpace(name) ? "New folder" : name.Trim();
         string id;
@@ -183,6 +188,11 @@ internal sealed class AllAppsFolderStore
     /// <summary>Renames a folder; an empty name changes nothing. Returns false when nothing changed.</summary>
     internal bool RenameFolder(string id, string? name)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         AllAppsFolder? folder = Find(id);
         string? clean = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
         if (folder is null || clean is null || folder.Name == clean)
@@ -199,6 +209,11 @@ internal sealed class AllAppsFolderStore
     /// <summary>Removes a folder (its apps go back to the flat All apps list by themselves).</summary>
     internal bool RemoveFolder(string id)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         AllAppsFolder? folder = Find(id);
         if (folder is null)
         {
@@ -217,6 +232,11 @@ internal sealed class AllAppsFolderStore
     /// </summary>
     internal bool AddApp(string id, PinnedApp app)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         AllAppsFolder? folder = Find(id);
         if (folder is null || string.IsNullOrWhiteSpace(app.Path))
         {
@@ -242,6 +262,11 @@ internal sealed class AllAppsFolderStore
     /// </summary>
     internal bool RemoveApp(string id, string path)
     {
+        if (_readFailed)
+        {
+            return false;
+        }
+
         AllAppsFolder? folder = Find(id);
         if (folder is null)
         {

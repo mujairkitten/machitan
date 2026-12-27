@@ -125,10 +125,11 @@ internal sealed partial class LyricsService
     /// <summary>
     /// True when a playback source is on the user's exclusion list: any entry (one per
     /// line in <paramref name="excluded"/>, case-insensitive) that is part of the app
-    /// name, the title or the artist. An excluded source gets no lyrics lookup at all:
-    /// no LRCLIB request and no local .lrc fallback.
+    /// name, the title, the artist or the song file's name (its words are a search
+    /// too, so they are checked the same way). An excluded source gets no lyrics
+    /// lookup at all: no LRCLIB request and no local .lrc fallback.
     /// </summary>
-    internal static bool IsExcluded(string appName, string title, string artist, string excluded)
+    internal static bool IsExcluded(string appName, string title, string artist, string? songFile, string excluded)
     {
         if (string.IsNullOrWhiteSpace(excluded))
         {
@@ -146,7 +147,10 @@ internal sealed partial class LyricsService
 
             if (appName.Contains(entry, StringComparison.OrdinalIgnoreCase)
                 || title.Contains(entry, StringComparison.OrdinalIgnoreCase)
-                || artist.Contains(entry, StringComparison.OrdinalIgnoreCase))
+                || artist.Contains(entry, StringComparison.OrdinalIgnoreCase)
+                || (songFile is not null
+                    && System.IO.Path.GetFileNameWithoutExtension(songFile)
+                        .Contains(entry, StringComparison.OrdinalIgnoreCase)))
             {
                 return true;
             }

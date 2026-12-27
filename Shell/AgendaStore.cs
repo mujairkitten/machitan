@@ -123,7 +123,7 @@ internal static class AgendaStore
         catch (Exception ex)
         {
             _readFailed = true;
-            Log.Warn("The agenda could not be read; starting empty. The file was left as it is and will not be saved this run.", ex);
+            Log.Warn("The agenda could not be read (" + ex.GetType().Name + "); starting empty. The file was left as it is and will not be saved this run.");
             KeepCopyOfUnreadableFile();
         }
 
@@ -148,7 +148,7 @@ internal static class AgendaStore
         }
         catch (Exception ex)
         {
-            Log.Warn("The agenda could not be saved.", ex);
+            Log.Warn("The agenda could not be saved (" + ex.GetType().Name + ").");
         }
     }
 

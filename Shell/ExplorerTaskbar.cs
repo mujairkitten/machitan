@@ -246,7 +246,7 @@ internal static class ExplorerTaskbar
         try
         {
             AppPaths.EnsureDataFolder();
-            File.WriteAllText(AppPaths.TaskbarStateFile, state.ToString(CultureInfo.InvariantCulture));
+            AtomicFile.WriteAllText(AppPaths.TaskbarStateFile, state.ToString(CultureInfo.InvariantCulture));
         }
         catch (Exception ex)
         {

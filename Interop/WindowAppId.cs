@@ -63,7 +63,11 @@ internal static unsafe partial class WindowAppId
         }
 
         path = Environment.ExpandEnvironmentVariables(path.Trim().Trim('"'));
-        if (path.Length == 0 || !System.IO.File.Exists(path))
+        // Local drive-letter paths only: a UNC share here would make Windows authenticate
+        // to that host under the user's token, and the window itself names this path.
+        bool local = path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':'
+            && (path[2] == '\\' || path[2] == '/');
+        if (!local || !System.IO.File.Exists(path))
         {
             return false;
         }

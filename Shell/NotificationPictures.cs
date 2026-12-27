@@ -314,7 +314,7 @@ internal static class NotificationPictures
             switch (uri.Scheme.ToLowerInvariant())
             {
                 case "file":
-                    return ReadFile(uri.LocalPath);
+                    return uri.IsUnc || uri.Host.Length > 0 ? null : ReadFile(uri.LocalPath);
                 case "ms-appx":
                     return PackageRoot(appId) is string root ? ReadFile(PackageFile(root, uri)) : null;
                 case "ms-appdata":
@@ -348,6 +348,13 @@ internal static class NotificationPictures
             return new Uri(source);
         }
 
+        if (source.StartsWith("\\\\", StringComparison.Ordinal)
+            || source.StartsWith("//", StringComparison.Ordinal))
+        {
+            // A share, not a file on this PC; see IsLocalDrivePath.
+            return null;
+        }
+
         if (Uri.TryCreate(source, UriKind.Absolute, out Uri? absolute))
         {
             return absolute;
@@ -358,9 +365,17 @@ internal static class NotificationPictures
         return Uri.TryCreate(new Uri(root, UriKind.Absolute), source, out Uri? combined) ? combined : null;
     }
 
+    // Only a local drive-letter path is read. A UNC share (\\host\\share) would make Windows
+    // open an SMB session and authenticate to that host under the user's token, and a
+    // notification's picture address is chosen by the app that posted it.
+    private static bool IsLocalDrivePath(string? path) =>
+        path is { Length: >= 3 }
+        && char.IsAsciiLetter(path[0]) && path[1] == ':'
+        && (path[2] == '\\' || path[2] == '/');
+
     private static byte[]? ReadFile(string? path)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
+        if (!IsLocalDrivePath(path) || !File.Exists(path))
         {
             return null;
         }

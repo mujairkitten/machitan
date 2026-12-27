@@ -291,7 +291,9 @@ internal sealed class RssNewsWidget : WidgetView
                 foreach (XElement entry in channel.Elements("item"))
                 {
                     string headline = (entry.Element("title")?.Value ?? string.Empty).Trim();
-                    string link = (entry.Element("link")?.Value ?? string.Empty).Trim();
+                    // http/https only: the link reaches ShellExecute on click, so a feed
+                    // must not be able to name a local program, a share, or a protocol.
+                    string link = WebAddress(entry.Element("link")?.Value) ?? string.Empty;
                     if (headline.Length == 0 || link.Length == 0)
                     {
                         continue;
@@ -306,7 +308,7 @@ internal sealed class RssNewsWidget : WidgetView
                 foreach (XElement entry in doc.Root.Elements(Atom("entry")))
                 {
                     string headline = (entry.Element(Atom("title"))?.Value ?? string.Empty).Trim();
-                    string link = Link(entry);
+                    string link = WebAddress(Link(entry)) ?? string.Empty;
                     if (headline.Length == 0 || link.Length == 0)
                     {
                         continue;
@@ -364,7 +366,7 @@ internal sealed class RssNewsWidget : WidgetView
     private static string ImageOf(XElement entry)
     {
         XElement? thumb = entry.Element(Media("thumbnail"));
-        if (thumb is not null && HttpImage(thumb.Attribute("url")?.Value) is string thumbUrl)
+        if (thumb is not null && WebAddress(thumb.Attribute("url")?.Value) is string thumbUrl)
         {
             return thumbUrl;
         }
@@ -374,7 +376,7 @@ internal sealed class RssNewsWidget : WidgetView
             string medium = content.Attribute("medium")?.Value ?? string.Empty;
             string type = content.Attribute("type")?.Value ?? string.Empty;
             if ((medium == "image" || type.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
-                && HttpImage(content.Attribute("url")?.Value) is string contentUrl)
+                && WebAddress(content.Attribute("url")?.Value) is string contentUrl)
             {
                 return contentUrl;
             }
@@ -384,7 +386,7 @@ internal sealed class RssNewsWidget : WidgetView
         {
             string type = enclosure.Attribute("type")?.Value ?? string.Empty;
             if (type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-                && HttpImage(enclosure.Attribute("url")?.Value) is string enclosureUrl)
+                && WebAddress(enclosure.Attribute("url")?.Value) is string enclosureUrl)
             {
                 return enclosureUrl;
             }
@@ -395,7 +397,7 @@ internal sealed class RssNewsWidget : WidgetView
             string rel = link.Attribute("rel")?.Value ?? string.Empty;
             string type = link.Attribute("type")?.Value ?? string.Empty;
             if (rel == "enclosure" && type.StartsWith("image/", StringComparison.OrdinalIgnoreCase)
-                && HttpImage(link.Attribute("href")?.Value) is string linkUrl)
+                && WebAddress(link.Attribute("href")?.Value) is string linkUrl)
             {
                 return linkUrl;
             }
@@ -405,7 +407,7 @@ internal sealed class RssNewsWidget : WidgetView
     }
 
     /// <summary>The address when it is an http(s) address, else null.</summary>
-    private static string? HttpImage(string? address)
+    private static string? WebAddress(string? address)
     {
         if (string.IsNullOrWhiteSpace(address))
         {

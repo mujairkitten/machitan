@@ -1739,7 +1739,10 @@ public sealed partial class SettingsWindow : Window
                 Strings.SetPrivacyUpdates),
             TextRow(
                 Strings.WgRss,
-                Strings.SetPrivacyRss));
+                Strings.SetPrivacyRss),
+            TextRow(
+                Strings.SetFeedback,
+                Strings.SetFeedbackNote));
 
         AddSection(Strings.SetStaysOnThisPc);
         AddCard(
